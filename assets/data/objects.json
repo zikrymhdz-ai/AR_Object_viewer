@@ -5,7 +5,7 @@
       "name": "DÜRR NDT CR 35 NDT",
       "category": "Computed Radiography",
       "model": "assets/models/HDCR.glb",
-      "thumbnail": "assets/thumbnails/duck.jpg",
+      "thumbnail": "assets/thumbnails/HDCR-thumbnails.jpeg",
       "description": "Computed Radiography (CR): digital radiography using a phosphor imaging plate and a laser reader instead of film.",
       "officialUrl": "https://www.duerr-ndt.com/products/computed-radiography/cr-35-ndt.html",
       "groups": [
@@ -281,9 +281,9 @@
             "title": "Calibration",
             "description": "Calibration ensures accurate CR readings by establishing reference values and maintaining detector efficiency over time."
           },
-          "media": {"title": "Calibration", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
+          "media": {"type": "image", "title": "Calibration manual", "image": "assets/images/cr35ndt_calibration_steps.png", "label": "Manual · tap to open"},
           "details": [
-            {"type": "image", "heading": "Screenshots", "image": "assets/images/cr35ndt_calibration.jpg", "caption": "Calibration workflow screenshots showing setup and verification steps."}
+            {"type": "image", "heading": "Screenshots", "image": "assets/images/calibration.jpeg", "caption": "Calibration workflow screenshots showing setup and verification steps."}
           ]
         },
         {
@@ -295,9 +295,9 @@
             "title": "Grey Value",
             "description": "Grey value analysis evaluates the signal response across the dynamic range of the imaging plate for consistent exposure."
           },
-          "media": {"title": "Grey Value", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
+          "media": {"type": "image", "title": "Grey Value manual", "image": "assets/images/cr35ndt_grey_value_steps.png", "label": "Manual · tap to open"},
           "details": [
-            {"type": "image", "heading": "Grey Value Reference", "image": "assets/images/cr35ndt_grey_value.jpg", "caption": "Grey value response curve for the CR imaging plate across exposure levels."}
+            {"type": "image", "heading": "Grey Value Reference", "image": "assets/images/grayscale.jpeg", "caption": "Grey value response curve for the CR imaging plate across exposure levels."}
           ]
         },
         {
@@ -309,9 +309,9 @@
             "title": "SRB & SNR",
             "description": "Signal-to-noise ratio (SNR) and signal-to-background ratio (SRB) measure image quality and defect detectability in CR images."
           },
-          "media": {"title": "SRB & SNR", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
+          "media": {"type": "image", "title": "SRB & SNR manual", "image": "assets/images/cr35ndt_srb_steps.png", "label": "Manual · tap to open"},
           "details": [
-            {"type": "image", "heading": "Duplet wire table", "image": "assets/images/cr35ndt_srb_snr.jpg", "caption": "Wire pair resolution test results for SRB and SNR measurements."}
+            {"type": "image", "heading": "Duplet wire table", "image": "assets/images/srbsnr.jpeg", "caption": "Wire pair resolution test results for SRB and SNR measurements."}
           ]
         }
       ],

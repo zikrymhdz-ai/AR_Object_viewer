@@ -348,5 +348,65 @@ void main() {
       expect(section.image, isNull);
       expect(section.caption, isNull);
     });
+
+    test('parses media with type image', () {
+      final json = _validJson()
+        ..['parts'] = <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'calibration',
+            'label': 'Calibration',
+            'info': <String, dynamic>{
+              'title': 'Calibration',
+              'description': 'Calibration description.',
+            },
+            'media': <String, dynamic>{
+              'type': 'image',
+              'title': 'Calibration manual',
+              'image': 'assets/images/cr35ndt_calibration_steps.png',
+              'label': 'Manual · tap to open',
+            },
+          },
+        ];
+
+      final object = ARObject.fromJson(json);
+      final part = object.parts.first;
+      final media = part.media;
+
+      expect(media, isNotNull);
+      expect(media!.type, 'image');
+      expect(media.title, 'Calibration manual');
+      expect(media.image, 'assets/images/cr35ndt_calibration_steps.png');
+      expect(media.label, 'Manual · tap to open');
+      expect(media.video, isNull);
+      expect(media.thumbnail, isNull);
+      expect(media.loopInline, isFalse);
+    });
+
+    test('defaults media type to video when type is missing', () {
+      final json = _validJson()
+        ..['parts'] = <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'intro',
+            'label': 'Introduction',
+            'info': <String, dynamic>{
+              'title': 'Introduction',
+              'description': 'Intro description.',
+            },
+            'media': <String, dynamic>{
+              'title': 'Intro video',
+              'thumbnail': 'assets/thumbnails/duck.jpg',
+              'video': 'assets/videos/duck_showcase.mp4',
+            },
+          },
+        ];
+
+      final object = ARObject.fromJson(json);
+      final media = object.parts.first.media;
+
+      expect(media, isNotNull);
+      expect(media!.type, 'video');
+      expect(media.video, 'assets/videos/duck_showcase.mp4');
+      expect(media.thumbnail, 'assets/thumbnails/duck.jpg');
+    });
   });
 }

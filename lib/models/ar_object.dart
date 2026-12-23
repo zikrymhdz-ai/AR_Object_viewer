@@ -235,35 +235,73 @@ class ARObjectPartInfo {
 }
 
 /// Media card content for a single part.
+///
+/// `type` is `"video"` (default) or `"image"`. When `"image"`, [image] is the
+/// asset to display and [label] is the optional short text shown under it.
+/// [video] and [thumbnail] are only used when `type` is `"video"`.
 class ARObjectPartMedia {
   const ARObjectPartMedia({
     required this.title,
-    required this.thumbnail,
-    required this.video,
+    this.type = 'video',
+    this.thumbnail,
+    this.video,
+    this.image,
     this.loopInline = false,
+    this.label,
   });
 
   factory ARObjectPartMedia.fromJson(Map<String, dynamic> json) {
+    final type = _optionalString(json, 'type') ?? 'video';
+    if (type == 'image') {
+      final image = _optionalString(json, 'image');
+      if (image == null || image.trim().isEmpty) {
+        throw const FormatException(
+          'Field "parts[].media.image" must be a non-empty string when type is "image".',
+        );
+      }
+      return ARObjectPartMedia(
+        title: _requiredString(json, 'title', context: 'parts[].media'),
+        type: 'image',
+        thumbnail: _optionalString(json, 'thumbnail'),
+        video: _optionalString(json, 'video'),
+        image: image.trim(),
+        loopInline: json['loopInline'] == true,
+        label: _optionalString(json, 'label'),
+      );
+    }
     return ARObjectPartMedia(
       title: _requiredString(json, 'title', context: 'parts[].media'),
+      type: 'video',
       thumbnail: _requiredString(json, 'thumbnail', context: 'parts[].media'),
       video: _requiredString(json, 'video', context: 'parts[].media'),
+      image: _optionalString(json, 'image'),
       loopInline: json['loopInline'] == true,
+      label: _optionalString(json, 'label'),
     );
   }
 
-  /// Label shown above the video thumbnail.
+  /// Label shown above the video thumbnail / below the image thumbnail.
   final String title;
 
-  /// Flutter asset path of the video thumbnail image.
-  final String thumbnail;
+  /// `"video"` (default) or `"image"`.
+  final String type;
 
-  /// Flutter asset path of the video clip to play when the card is tapped.
-  final String video;
+  /// Flutter asset path of the video thumbnail image (video type only).
+  final String? thumbnail;
+
+  /// Flutter asset path of the video clip to play when the card is tapped
+  /// (video type only).
+  final String? video;
+
+  /// Flutter asset path of the image to show (image type only).
+  final String? image;
 
   /// When true, the video plays inline (muted, looping, auto-started) inside
   /// the floating media card instead of opening a tap-to-play dialog.
   final bool loopInline;
+
+  /// Optional short text shown under an image-type media card.
+  final String? label;
 }
 
 /// 3D offset for floating panels relative to the model, in metres.

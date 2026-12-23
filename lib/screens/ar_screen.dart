@@ -2299,7 +2299,18 @@ class _PartVideoDialogState extends State<_PartVideoDialog> {
   }
 
   Future<void> _initialize() async {
-    final controller = VideoPlayerController.asset(widget.media.video);
+    final video = widget.media.video;
+    if (video == null || video.isEmpty) {
+      if (!mounted) {
+        return;
+      }
+      setState(() {
+        _ready = false;
+        _error = 'This clip could not be loaded.';
+      });
+      return;
+    }
+    final controller = VideoPlayerController.asset(video);
     _controller = controller;
     try {
       await controller.initialize();

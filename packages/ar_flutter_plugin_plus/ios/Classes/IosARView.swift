@@ -647,10 +647,12 @@ class IosARView: NSObject, FlutterPlatformView, ARSCNViewDelegate, UIGestureReco
             
         let planeTypes: ARHitTestResult.ResultType
         if #available(iOS 11.3, *){
-            // [AR Object Viewer patch] Add `.estimatedPlane` so a tap can be
-            // placed on any estimated surface, even before ARKit has detected
-            // a plane. It is serialized as a free ("point") hit.
-            planeTypes = ARHitTestResult.ResultType([.existingPlaneUsingGeometry, .estimatedPlane, .featurePoint])
+            // [AR Object Viewer patch] `.estimatedPlane` is no longer available
+            // on ARHitTestResult.ResultType in newer iOS SDKs. We keep
+            // .existingPlaneUsingGeometry for detected planes and .featurePoint
+            // for free-space placement; the Dart side maps feature-point hits
+            // to the "anywhere" placement kind.
+            planeTypes = ARHitTestResult.ResultType([.existingPlaneUsingGeometry, .featurePoint])
         }else {
             planeTypes = ARHitTestResult.ResultType([.existingPlaneUsingExtent, .featurePoint])
         }

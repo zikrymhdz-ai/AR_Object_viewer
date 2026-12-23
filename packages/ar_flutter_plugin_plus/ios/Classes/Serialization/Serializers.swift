@@ -7,9 +7,11 @@ func serializeHitResult(_ result: ARHitTestResult) -> Dictionary<String, Any> {
     var hitResult = Dictionary<String, Any>(minimumCapacity: 3)
     if (result.type == .existingPlaneUsingExtent || result.type == .existingPlaneUsingGeometry || result.type == .existingPlane) {
         hitResult["type"] = 1 // Type plane
-    } else if (result.type == .featurePoint || result.type == .estimatedPlane) {
-        // [AR Object Viewer patch] Estimated-plane hits are free placement
-        // points, not tracked planes, so they map to the "point" type.
+    } else if (result.type == .featurePoint) {
+        // [AR Object Viewer patch] Estimated-plane hits are no longer
+        // available on ARHitTestResult.ResultType in newer iOS SDKs.
+        // Feature-point hits are free placement points, not tracked planes,
+        // so they map to the "point" type.
         hitResult["type"] = 2 // Type point
     } else {
         hitResult["type"] = 0 // Type undefined

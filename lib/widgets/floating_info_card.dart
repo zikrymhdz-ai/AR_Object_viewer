@@ -181,7 +181,7 @@ class FloatingInfoCard extends StatelessWidget {
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'See more…',
+                            'See more..',
                             style: TextStyle(
                               fontFamily: AppTheme.bodyFont,
                               fontSize: 13,

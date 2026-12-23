@@ -1,0 +1,71 @@
+$path = 'C:\Users\Muhammad Zikry\Desktop\AR/lib/screens/part_detail_screen.dart'
+$lines = Get-Content $path
+
+# Find line 617 (0-indexed 616) which is "}" closing _DetailSectionState.build()
+# Insert _DetailImageSection class after it
+
+$newLines = New-Object System.Collections.Generic.List[string]
+for ($i = 0; $i -lt $lines.Length; $i++) {
+    $newLines.Add($lines[$i])
+    if ($i -eq 617) {  # Line 618 is "}" closing _DetailSectionState.build()
+        # Insert _DetailImageSection class after this line
+        $newLines.Add("")
+        $newLines.Add("")
+        $newLines.Add("/// Renders an image section with optional caption and tap-to-zoom.")
+        $newLines.Add("/// If the image asset cannot be loaded, renders nothing (empty).")
+        $newLines.Add("class _DetailImageSection extends StatelessWidget {")
+        $newLines.Add("  const _DetailImageSection({required this.section});")
+        $newLines.Add("")
+        $newLines.Add("  final ARObjectPartDetailSection section;")
+        $newLines.Add("")
+        $newLines.Add("  @override")
+        $newLines.Add("  Widget build(BuildContext context) {")
+        $newLines.Add("    final imagePath = section.image;")
+        $newLines.Add("    if (imagePath == null || imagePath.isEmpty) {")
+        $newLines.Add("      return const SizedBox.shrink();")
+        $newLines.Add("    }")
+        $newLines.Add("")
+        $newLines.Add("    return Column(")
+        $newLines.Add("      crossAxisAlignment: CrossAxisAlignment.start,")
+        $newLines.Add("      children: [")
+        $newLines.Add("        // Image widget (clickable to zoom)")
+        $newLines.Add("        GestureDetector(")
+        $newLines.Add("          onTap: () => _showImageDialog(context, imagePath, section.caption),")
+        $newLines.Add("          child: Image.asset(")
+        $newLines.Add("            imagePath,")
+        $newLines.Add("            height: 160,")
+        $newLines.Add("            fit: BoxFit.contain,")
+        $newLines.Add("            errorBuilder: (_, __, ___) => Container(")
+        $newLines.Add("              height: 160,")
+        $newLines.Add("              color: AppColors.surfaceHighest,")
+        $newLines.Add("              child: const Center(")
+        $newLines.Add("                child: Icon(")
+        $newLines.Add("                  Icons.broken_image_rounded,")
+        $newLines.Add("                  color: AppColors.textFaint,")
+        $newLines.Add("                  size: 32,")
+        $newLines.Add("                ),")
+        $newLines.Add("              ),")
+        $newLines.Add("            ),")
+        $newLines.Add("          ),")
+        $newLines.Add("        ),")
+        $newLines.Add("        if (section.caption != null) ...[")
+        $newLines.Add("          const SizedBox(height: 8),")
+        $newLines.Add("          Text(")
+        $newLines.Add("            section.caption!,")
+        $newLines.Add("            style: const TextStyle(")
+        $newLines.Add("              fontFamily: AppTheme.bodyFont,")
+        $newLines.Add("              fontSize: 12,")
+        $newLines.Add("              color: AppColors.textMuted,")
+        $newLines.Add("              height: 1.4,")
+        $newLines.Add("            ),")
+        $newLines.Add("          ],")
+        $newLines.Add("        ],")
+        $newLines.Add("      );")
+        $newLines.Add("")
+        $newLines.Add("  }")
+        $newLines.Add("}")
+    }
+}
+
+Set-Content $path $newLines
+Write-Output "Inserted _DetailImageSection class after line 618"

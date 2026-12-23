@@ -1,0 +1,212 @@
+// ignore_for_file: deprecated_member_use
+import 'package:flutter/material.dart';
+
+import '../models/ar_object.dart';
+import '../theme/app_theme.dart';
+
+/// A semi-transparent glass card that floats beside the placed AR model.
+///
+/// Shows the selected part's title, short description and an optional
+/// "See more..." button when the part has extended details. Animates in with
+/// a fade + scale when it appears and animates out when dismissed. A close
+/// (X) button at the top right hides the panels.
+///
+/// Positioned by `ar_screen.dart` using the approximate 3D→2D projection
+/// from `lib/utils/ar_projection.dart`. When the projection is invalid the
+/// card falls back to a fixed left-side position.
+class FloatingInfoCard extends StatelessWidget {
+  const FloatingInfoCard({
+    super.key,
+    required this.part,
+    required this.visible,
+    required this.onClose,
+    this.onSeeMore,
+  });
+
+  /// The part whose info is shown.
+  final ARObjectPart part;
+
+  /// Whether the card is currently visible. Drives the fade + scale animation.
+  final bool visible;
+
+  /// Called when the user taps the close (X) button.
+  final VoidCallback onClose;
+
+  /// Called when the user taps "See more...". Only shown when the part has
+  /// [ARObjectPart.details].
+  final VoidCallback? onSeeMore;
+
+  @override
+  Widget build(BuildContext context) {
+    final hasDetails = part.details != null && part.details!.isNotEmpty;
+
+    return AnimatedOpacity(
+      duration: const Duration(milliseconds: 400),
+      curve: Curves.easeOutCubic,
+      opacity: visible ? 1.0 : 0.0,
+      child: AnimatedScale(
+        duration: const Duration(milliseconds: 400),
+        curve: Curves.easeOutCubic,
+        scale: visible ? 1.0 : 0.82,
+        child: IgnorePointer(
+          ignoring: !visible,
+          child: Container(
+            width: 320,
+            decoration: BoxDecoration(
+              color: AppColors.surfaceHigh.withValues(alpha: 0.68),
+              borderRadius: BorderRadius.circular(28),
+              border: Border.all(
+                color: Colors.white.withValues(alpha: 0.14),
+                width: 1,
+              ),
+              boxShadow: [
+                BoxShadow(
+                  color: Colors.black.withValues(alpha: 0.55),
+                  blurRadius: 32,
+                  offset: const Offset(0, 16),
+                ),
+                BoxShadow(
+                  color: AppColors.mint.withValues(alpha: 0.08),
+                  blurRadius: 24,
+                  offset: const Offset(0, -8),
+                ),
+              ],
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                // ---- Header with title and close button ----
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 18, 16, 0),
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              part.info.title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: AppTheme.displayFont,
+                                fontSize: 18,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.text,
+                                height: 1.12,
+                                letterSpacing: -0.3,
+                              ),
+                            ),
+                            const SizedBox(height: 6),
+                            Text(
+                              part.label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: const TextStyle(
+                                fontFamily: AppTheme.bodyFont,
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                                color: AppColors.mint,
+                                letterSpacing: 0.5,
+                                height: 1.25,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      const SizedBox(width: 10),
+                      Material(
+                        color: Colors.white.withValues(alpha: 0.08),
+                        shape: const CircleBorder(),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: onClose,
+                          borderRadius: BorderRadius.circular(100),
+                          child: const SizedBox(
+                            width: 36,
+                            height: 36,
+                            child: Icon(
+                              Icons.close_rounded,
+                              size: 18,
+                              color: AppColors.text,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                // ---- Short description ----
+                Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                  child: Text(
+                    part.info.description,
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: AppTheme.bodyFont,
+                      fontSize: 13.5,
+                      fontWeight: FontWeight.w500,
+                      color: AppColors.text,
+                      height: 1.6,
+                    ),
+                  ),
+                ),
+
+                // ---- "See more..." button ----
+                if (hasDetails && onSeeMore != null) ...[
+                  const SizedBox(height: 16),
+                  Padding(
+                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                    child: OutlinedButton(
+                      onPressed: onSeeMore,
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppColors.mint,
+                        side: const BorderSide(
+                          color: AppColors.mint,
+                          width: 1.2,
+                        ),
+                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        minimumSize: Size.zero,
+                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      child: const Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Text(
+                            'See more…',
+                            style: TextStyle(
+                              fontFamily: AppTheme.bodyFont,
+                              fontSize: 13,
+                              fontWeight: FontWeight.w700,
+                              letterSpacing: 0.2,
+                            ),
+                          ),
+                          SizedBox(width: 6),
+                          Icon(
+                            Icons.arrow_forward_rounded,
+                            size: 16,
+                            color: AppColors.mint,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ],
+
+                const SizedBox(height: 18),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}

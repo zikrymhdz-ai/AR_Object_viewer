@@ -1,0 +1,415 @@
+// ignore_for_file: deprecated_member_use
+// Flutter 3.50 moved Material into package:material_ui, but
+// ar_flutter_plugin_plus still depends on package:flutter/material.dart for
+// its ARView and ScaffoldMessenger. Using the same library keeps the AR
+// plugin's theme, snack bars and overlays fully compatible with this app.
+
+/// Typed data models for the local object library.
+///
+/// Every class in this file is immutable and parses itself from JSON produced
+// by `assets/data/objects.json`. Validation errors throw a [FormatException]
+// with a message that names the offending field, so malformed catalog data is
+// easy to trace.
+library;
+
+/// A single 3D object shown in the library, detail screen and AR screen.
+class ARObject {
+  const ARObject({
+    required this.id,
+    required this.name,
+    required this.category,
+    required this.model,
+    required this.thumbnail,
+    required this.description,
+    required this.parts,
+    required this.video,
+    required this.output,
+    this.officialUrl,
+  });
+
+  factory ARObject.fromJson(Map<String, dynamic> json) {
+    final rawParts = _requiredList(json['parts'], 'parts');
+    if (rawParts.isEmpty) {
+      throw const FormatException(
+        'Field "parts" must contain at least one part.',
+      );
+    }
+
+    return ARObject(
+      id: _requiredString(json, 'id'),
+      name: _requiredString(json, 'name'),
+      category: _requiredString(json, 'category'),
+      model: _requiredString(json, 'model'),
+      thumbnail: _requiredString(json, 'thumbnail'),
+      description: _requiredString(json, 'description'),
+      parts: List<ARObjectPart>.unmodifiable(
+        rawParts.map(
+          (part) => ARObjectPart.fromJson(_requiredMap(part, 'parts[]')),
+        ),
+      ),
+      video: _requiredString(json, 'video'),
+      output: ARObjectOutput.fromJson(_requiredMap(json['output'], 'output')),
+      officialUrl: _optionalString(json, 'officialUrl'),
+    );
+  }
+
+  /// Stable, unique identifier used for keys and lookups.
+  final String id;
+
+  /// Display name shown on cards and screens.
+  final String name;
+
+  /// Category used by the library filter, e.g. "Wildlife".
+  final String category;
+
+  /// Flutter asset path of the `.glb` model.
+  final String model;
+
+  /// Flutter asset path of the thumbnail image.
+  final String thumbnail;
+
+  /// Short description shown on the detail and info screens.
+  final String description;
+
+  /// Interactive breakdown shown in the detail and AR info sheets.
+  final List<ARObjectPart> parts;
+
+  /// Flutter asset path of the local showcase clip.
+  final String video;
+
+  /// Extra output rendered by the AR Output sheet.
+  final ARObjectOutput output;
+
+  /// Optional official product page URL, shown as a link button on the detail
+  /// screen and opened in the external browser.
+  final String? officialUrl;
+}
+
+/// A labelled part of an object (for example "Sweeping tail").
+///
+/// Backward compatible: the legacy catalog format
+/// `{"label": "...", "info": "description string"}` is still accepted. In that
+/// case [info] is built from the label and the description string, with no
+/// icon, media or panel offset.
+class ARObjectPart {
+  const ARObjectPart({
+    required this.id,
+    required this.label,
+    this.icon,
+    required this.info,
+    this.media,
+    this.panelOffset,
+    this.details,
+  });
+
+  factory ARObjectPart.fromJson(Map<String, dynamic> json) {
+    final rawInfo = json['info'];
+    ARObjectPartInfo infoData;
+    if (rawInfo is String) {
+      // Backward compatibility: old format {"label": "...", "info": "string"}
+      infoData = ARObjectPartInfo(
+        title: _requiredString(json, 'label', context: 'parts[]'),
+        description: rawInfo.trim(),
+        image: null,
+      );
+    } else if (rawInfo is Map) {
+      infoData = ARObjectPartInfo.fromJson(rawInfo as Map<String, dynamic>);
+    } else {
+      throw const FormatException(
+        'Field "parts[].info" must be a string or an object.',
+      );
+    }
+
+    List<ARObjectPartDetailSection>? sections;
+    if (json['details'] != null) {
+      final rawSections = _requiredList(json['details'], 'parts[].details');
+      sections = <ARObjectPartDetailSection>[
+        for (final raw in rawSections)
+          ARObjectPartDetailSection.fromJson(
+            _requiredMap(raw, 'parts[].details[]'),
+          ),
+      ];
+    }
+
+    return ARObjectPart(
+      id:
+          _optionalString(json, 'id') ??
+          _requiredString(json, 'label', context: 'parts[]'),
+      label: _requiredString(json, 'label', context: 'parts[]'),
+      icon: _optionalString(json, 'icon'),
+      info: infoData,
+      media: json['media'] != null
+          ? ARObjectPartMedia.fromJson(
+              _requiredMap(json['media'], 'parts[].media'),
+            )
+          : null,
+      panelOffset: json['panelOffset'] != null
+          ? ARObjectPanelOffset.fromJson(
+              _requiredMap(json['panelOffset'], 'parts[].panelOffset'),
+            )
+          : null,
+      details: sections,
+    );
+  }
+
+  /// Stable, unique identifier for the part. Defaults to [label] when absent.
+  final String id;
+
+  /// Short name of the part.
+  final String label;
+
+  /// Flutter asset path of the part's icon image, if any.
+  final String? icon;
+
+  /// Info card content: title, description and optional image.
+  final ARObjectPartInfo info;
+
+  /// Media card content: title, thumbnail and video, if any.
+  final ARObjectPartMedia? media;
+
+  /// Position of the floating panels relative to the model, in metres.
+  /// Reserved for future 3D projection when the AR plugin exposes a
+  /// projection matrix; currently unused because panels are screen-fixed.
+  final ARObjectPanelOffset? panelOffset;
+
+  /// Optional detailed sections shown on the [PartDetailScreen]. When null or
+  /// empty, the part has no extended details.
+  final List<ARObjectPartDetailSection>? details;
+}
+
+/// Info card content for a single part.
+class ARObjectPartInfo {
+  const ARObjectPartInfo({
+    required this.title,
+    required this.description,
+    this.image,
+  });
+
+  factory ARObjectPartInfo.fromJson(Map<String, dynamic> json) {
+    return ARObjectPartInfo(
+      title: _requiredString(json, 'title', context: 'parts[].info'),
+      description: _requiredString(
+        json,
+        'description',
+        context: 'parts[].info',
+      ),
+      image: _optionalString(json, 'image'),
+    );
+  }
+
+  /// Card heading shown at the top of the info panel.
+  final String title;
+
+  /// Body text shown below the title.
+  final String description;
+
+  /// Flutter asset path of an illustration image, if any.
+  final String? image;
+}
+
+/// Media card content for a single part.
+class ARObjectPartMedia {
+  const ARObjectPartMedia({
+    required this.title,
+    required this.thumbnail,
+    required this.video,
+    this.loopInline = false,
+  });
+
+  factory ARObjectPartMedia.fromJson(Map<String, dynamic> json) {
+    return ARObjectPartMedia(
+      title: _requiredString(json, 'title', context: 'parts[].media'),
+      thumbnail: _requiredString(json, 'thumbnail', context: 'parts[].media'),
+      video: _requiredString(json, 'video', context: 'parts[].media'),
+      loopInline: json['loopInline'] == true,
+    );
+  }
+
+  /// Label shown above the video thumbnail.
+  final String title;
+
+  /// Flutter asset path of the video thumbnail image.
+  final String thumbnail;
+
+  /// Flutter asset path of the video clip to play when the card is tapped.
+  final String video;
+
+  /// When true, the video plays inline (muted, looping, auto-started) inside
+  /// the floating media card instead of opening a tap-to-play dialog.
+  final bool loopInline;
+}
+
+/// 3D offset for floating panels relative to the model, in metres.
+class ARObjectPanelOffset {
+  const ARObjectPanelOffset({
+    required this.x,
+    required this.y,
+    required this.z,
+  });
+
+  factory ARObjectPanelOffset.fromJson(Map<String, dynamic> json) {
+    return ARObjectPanelOffset(
+      x: _requiredDouble(json, 'x', context: 'parts[].panelOffset'),
+      y: _requiredDouble(json, 'y', context: 'parts[].panelOffset'),
+      z: _requiredDouble(json, 'z', context: 'parts[].panelOffset'),
+    );
+  }
+
+  /// X offset in metres.
+  final double x;
+
+  /// Y offset in metres.
+  final double y;
+
+  /// Z offset in metres.
+  final double z;
+}
+
+/// A single detail section on the [PartDetailScreen].
+///
+/// Supported [type] values: `"bullets"`, `"steps"`, `"table"`.
+class ARObjectPartDetailSection {
+  const ARObjectPartDetailSection({
+    required this.type,
+    required this.heading,
+    this.items,
+    this.columns,
+    this.rows,
+  });
+
+  factory ARObjectPartDetailSection.fromJson(Map<String, dynamic> json) {
+    final type = _requiredString(json, 'type', context: 'parts[].details[]');
+    final heading = _requiredString(
+      json,
+      'heading',
+      context: 'parts[].details[]',
+    );
+    List<String>? items;
+    List<String>? columns;
+    List<List<String>>? rows;
+
+    if (type == 'bullets' || type == 'steps') {
+      final rawItems = _requiredList(json['items'], 'parts[].details[].items');
+      items = <String>[];
+      for (final rawItem in rawItems) {
+        if (rawItem is! String || rawItem.trim().isEmpty) {
+          throw const FormatException(
+            'Field "parts[].details[].items[]" must be a non-empty string.',
+          );
+        }
+        items.add(rawItem.trim());
+      }
+    } else if (type == 'table') {
+      final rawColumns = _requiredList(
+        json['columns'],
+        'parts[].details[].columns',
+      );
+      columns = List<String>.from(rawColumns.map((e) => e.toString()));
+      final rawRows = _requiredList(json['rows'], 'parts[].details[].rows');
+      rows = <List<String>>[
+        for (final rawRow in rawRows)
+          List<String>.from((rawRow as List<dynamic>).map((e) => e.toString())),
+      ];
+    }
+
+    return ARObjectPartDetailSection(
+      type: type,
+      heading: heading,
+      items: items,
+      columns: columns,
+      rows: rows,
+    );
+  }
+
+  /// Section type: `"bullets"`, `"steps"` or `"table"`.
+  final String type;
+
+  /// Section heading.
+  final String heading;
+
+  /// Bullet or step items (for `bullets` and `steps` types).
+  final List<String>? items;
+
+  /// Table column headers (for `table` type).
+  final List<String>? columns;
+
+  /// Table rows (for `table` type).
+  final List<List<String>>? rows;
+}
+
+/// Extensible output payload attached to an object.
+///
+/// [type] lets the UI choose a presentation (see `ObjectOutputSheet`) and
+/// [content] can be a string, a list of strings, a map of key/value pairs or
+/// any other JSON value.
+class ARObjectOutput {
+  const ARObjectOutput({required this.type, required this.content});
+
+  factory ARObjectOutput.fromJson(Map<String, dynamic> json) {
+    final content = json['content'];
+    if (content == null) {
+      throw const FormatException('Field "output.content" is required.');
+    }
+    return ARObjectOutput(
+      type: _requiredString(json, 'type', context: 'output'),
+      content: content,
+    );
+  }
+
+  /// Output kind, e.g. `fact`, `detail` or `spec`.
+  final String type;
+
+  /// JSON-compatible payload interpreted by the output sheet.
+  final Object? content;
+}
+
+String _requiredString(
+  Map<String, dynamic> json,
+  String key, {
+  String? context,
+}) {
+  final value = json[key];
+  if (value is! String || value.trim().isEmpty) {
+    final prefix = context == null ? '' : '$context.';
+    throw FormatException('Field "$prefix$key" must be a non-empty string.');
+  }
+  return value.trim();
+}
+
+String? _optionalString(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value == null) {
+    return null;
+  }
+  if (value is! String || value.trim().isEmpty) {
+    return null;
+  }
+  return value.trim();
+}
+
+double _requiredDouble(
+  Map<String, dynamic> json,
+  String key, {
+  String? context,
+}) {
+  final value = json[key];
+  if (value is! num) {
+    final prefix = context == null ? '' : '$context.';
+    throw FormatException('Field "$prefix$key" must be a number.');
+  }
+  return value.toDouble();
+}
+
+List<dynamic> _requiredList(Object? value, String field) {
+  if (value is! List) {
+    throw FormatException('Field "$field" must be a list.');
+  }
+  return value;
+}
+
+Map<String, dynamic> _requiredMap(Object? value, String field) {
+  if (value is! Map) {
+    throw FormatException('Field "$field" must be an object.');
+  }
+  return value.map((key, item) => MapEntry(key.toString(), item));
+}

@@ -1,0 +1,411 @@
+{
+  "objects": [
+    {
+      "id": "duck",
+      "name": "Rubber Duck",
+      "category": "Classic",
+      "model": "assets/models/duck.glb",
+      "thumbnail": "assets/thumbnails/duck.jpg",
+      "description": "The bathroom icon, stripped back to its essentials. A smooth, rounded body, a bright orange bill and a cheerful tilt make this duck a friendly first object to place in your space. Orbit it to study the simple silhouette before seeing it at tabletop scale in AR.",
+      "parts": [
+        {
+          "id": "bill",
+          "label": "Orange bill",
+          "icon": "assets/icons/duck_bill.png",
+          "info": {
+            "title": "Orange bill",
+            "description": "A short, rounded bill with a soft curve, moulded as one piece with the head so it reads clearly from every angle.",
+            "image": "assets/images/duck_bill.jpg"
+          },
+          "media": {
+            "title": "Bill close-up",
+            "thumbnail": "assets/thumbnails/duck_bill_thumb.jpg",
+            "video": "assets/videos/duck_bill.mp4"
+          },
+          "panelOffset": {"x": 0.45, "y": 0.10, "z": -0.20}
+        },
+        {
+          "id": "body",
+          "label": "Rounded body",
+          "icon": "assets/icons/duck_body.png",
+          "info": {
+            "title": "Rounded body",
+            "description": "A plump, hollow form that keeps the duck upright and stable. Its smooth surface catches highlights beautifully in 3D.",
+            "image": "assets/images/duck_body.jpg"
+          },
+          "media": {
+            "title": "Body turntable",
+            "thumbnail": "assets/thumbnails/duck_body_thumb.jpg",
+            "video": "assets/videos/duck_body.mp4"
+          },
+          "panelOffset": {"x": 0.00, "y": -0.10, "z": -0.25}
+        },
+        {
+          "id": "eyes",
+          "label": "Painted eyes",
+          "icon": "assets/icons/duck_eyes.png",
+          "info": {
+            "title": "Painted eyes",
+            "description": "Two simple side-set eyes give the duck its friendly expression and a clear sense of direction.",
+            "image": "assets/images/duck_eyes.jpg"
+          },
+          "media": {
+            "title": "Eyes detail",
+            "thumbnail": "assets/thumbnails/duck_eyes_thumb.jpg",
+            "video": "assets/videos/duck_eyes.mp4"
+          },
+          "panelOffset": {"x": 0.30, "y": 0.05, "z": -0.15}
+        },
+        {
+          "id": "feet",
+          "label": "Webbed feet",
+          "icon": "assets/icons/duck_feet.png",
+          "info": {
+            "title": "Webbed feet",
+            "description": "Flat, splayed feet let the duck sit steadily on any surface without tipping over.",
+            "image": "assets/images/duck_feet.jpg"
+          },
+          "media": {
+            "title": "Feet detail",
+            "thumbnail": "assets/thumbnails/duck_feet_thumb.jpg",
+            "video": "assets/videos/duck_feet.mp4"
+          },
+          "panelOffset": {"x": -0.10, "y": -0.20, "z": -0.20}
+        }
+      ],
+      "video": "assets/videos/duck_showcase.mp4",
+      "output": {
+        "type": "fact",
+        "content": "Rubber ducks date back to the late 1800s, when manufacturers began moulding floating toys from rubber. The cheerful silhouette has barely changed since, and it remains one of the most recognisable toys in the world."
+      }
+    },
+    {
+      "id": "fox",
+      "name": "Low-Poly Fox",
+      "category": "Wildlife",
+      "model": "assets/models/fox.glb",
+      "thumbnail": "assets/thumbnails/fox.jpg",
+      "description": "A faceted, low-poly take on a red fox caught mid-step. Built from just a few hundred triangles, it shows how clean geometry and a warm vertex-colour gradient can carry plenty of character. Try placing it on a desk or floor and walking around it.",
+      "parts": [
+        {
+          "label": "Pointed ears",
+          "info": "Tall triangular ears stand up from the head, giving the fox an alert outline that stays readable even at a distance."
+        },
+        {
+          "label": "Sweeping tail",
+          "info": "The long tapered brush is modelled as one flowing low-poly form, balancing the pose and adding a sense of motion."
+        },
+        {
+          "label": "Gradient coat",
+          "info": "Cream, amber, burnt orange and charcoal are blended across the vertices instead of using image textures, so the colours stay crisp at any size."
+        }
+      ],
+      "video": "assets/videos/fox_showcase.mp4",
+      "output": {
+        "type": "detail",
+        "content": [
+          "The model uses vertex colours rather than image textures, so it needs very little memory and stays sharp up close.",
+          "Three animation clips are included in the source asset: Survey, Walk and Run.",
+          "The ears and tail are part of the same mesh, which makes the silhouette easy to recognise in camera view."
+        ]
+      }
+    },
+    {
+      "id": "toy_car",
+      "name": "Vintage Toy Car",
+      "category": "Automotive",
+      "model": "assets/models/toy_car.glb",
+      "thumbnail": "assets/thumbnails/toy_car.jpg",
+      "description": "A compact, camera-ready toy car with glossy paint, separate glass and a surprisingly detailed cabin. Rounded fenders and a short wheelbase give it a playful retro character. It is a great object for testing how reflections and transparent materials read in your room.",
+      "parts": [
+        {
+          "label": "Painted body",
+          "info": "Rounded fenders and a short wheelbase create the toy-like proportions, while a clear-coat material gives the paint its shine."
+        },
+        {
+          "label": "Windscreen and windows",
+          "info": "Separate transparent meshes reveal the seats and dashboard inside the cabin without hiding the car's overall shape."
+        },
+        {
+          "label": "Chunky wheels",
+          "info": "Four wide tyres with simple hubs keep the car grounded and make it easy to judge scale when placed on a flat surface."
+        }
+      ],
+      "video": "assets/videos/toy_car_showcase.mp4",
+      "output": {
+        "type": "spec",
+        "content": {
+          "Sample size": "28 cm at its longest side before AR scaling",
+          "Materials": "Painted metal, clear glass, rubber tyres and fabric interior",
+          "Best placed on": "A table, desk or shelf at roughly arm's length",
+          "Try this": "Place the car, then use the scale controls to compare it with a real toy."
+        }
+      }
+    },
+    {
+      "id": "durr_cr35ndt",
+      "name": "DÜRR NDT CR 35 NDT",
+      "category": "Computed Radiography",
+      "model": "assets/models/cr35ndt.glb",
+      "thumbnail": "assets/thumbnails/cr35ndt.jpg",
+      "description": "Computed Radiography (CR): digital radiography using a phosphor imaging plate and a laser reader instead of film.",
+      "officialUrl": "https://www.duerr-ndt.com/products/computed-radiography/cr-35-ndt.html",
+      "parts": [
+        {
+          "id": "intro",
+          "label": "Introduction to CR",
+          "icon": "assets/icons/cr35ndt_intro.png",
+          "info": {
+            "title": "Introduction to CR",
+            "description": "CR replaces film with a phosphor imaging plate. A laser reader turns the stored image into a digital radiograph."
+          },
+          "media": {"title": "Introduction to CR", "thumbnail": "assets/thumbnails/cr35ndt_intro.jpg", "video": "assets/videos/cr35ndt_intro.mp4", "loopInline": true},
+          "details": [
+            {"type": "bullets", "heading": "What is CR?", "items": [
+              "CR is a digital radiographic technique that replaces conventional radiographic film.",
+              "It uses a phosphor imaging plate (IP) to capture X-ray or gamma-ray images.",
+              "The IP stores radiation information as a latent image.",
+              "A CR reader scans the IP and converts the stored information into a digital image."]},
+            {"type": "bullets", "heading": "Main advantages", "items": [
+              "No chemical film processing.",
+              "Digital image storage and accessibility.",
+              "Image enhancement and processing.",
+              "Easier image analysis and interpretation."]},
+            {"type": "steps", "heading": "General CR workflow", "items": [
+              "Place the IP inside a soft or hard cassette.",
+              "Expose the test piece and IP to radiation.",
+              "Read the stored image using the CR reader.",
+              "View and interpret the digital image."]}
+          ]
+        },
+        {
+          "id": "imaging_plate",
+          "label": "Imaging Plate",
+          "icon": "assets/icons/cr35ndt_plate.png",
+          "info": {
+            "title": "Imaging Plate (IP)",
+            "description": "A phosphor layer (BaFBr/BaFI with Eu²⁺) stores X-ray energy and releases it as blue light under a laser."
+          },
+          "media": {"title": "Imaging Plate", "thumbnail": "assets/thumbnails/cr35ndt_plate.jpg", "video": "assets/videos/cr35ndt_plate.mp4", "loopInline": true},
+          "details": [
+            {"type": "bullets", "heading": "Material", "items": [
+              "The main material used in IPs is photostimulable phosphor (PSP).",
+              "Common phosphor compositions include barium fluorohalide (BaFBr or BaFI).",
+              "Europium (Eu²⁺) is added as a dopant to create electron-trapping energy levels.",
+              "The phosphor absorbs radiation and stores energy.",
+              "When stimulated by a laser, the plate releases visible blue light."]},
+            {"type": "steps", "heading": "Manufacturing process of an IP", "items": [
+              "Prepare barium fluorohalide phosphor.",
+              "Add a small amount of europium dopant.",
+              "Heat the mixture to form crystalline phosphor.",
+              "Cool and pulverise into fine particles.",
+              "Mix phosphor powder with polymer binder.",
+              "Coat the mixture onto a flexible substrate.",
+              "Cure the coating and apply a protective layer.",
+              "Cut the imaging plate to standard dimensions.",
+              "Perform sensitivity calibration and quality control.",
+              "Package the plate in a protective cassette."]},
+            {"type": "table", "heading": "Structure of an IP", "columns": ["Layer", "Function", "Description"], "rows": [
+              ["Protective", "Prevents scratches and environmental damage.", "Usually made of thin, light-transmissive PET film."],
+              ["Phosphor", "Stores image information through PSL.", "Contains barium fluorohalide crystals that release light when stimulated."],
+              ["Reflective / Supportive", "Absorbs scattered light and supports the IP.", "Often uses black PET with carbon to absorb stray light."]]},
+            {"type": "bullets", "heading": "Layer characteristics", "items": [
+              "Protective layer: protects against scratches and moisture; reduces mechanical damage during handling.",
+              "Phosphor layer: stores radiation information; its particle size and thickness influence sensitivity and sharpness.",
+              "Reflective/supportive layer: absorbs scattered light, helps improve image sharpness and maintains the structural integrity of the plate."]},
+            {"type": "table", "heading": "White IP vs Blue IP", "columns": ["Feature", "White IP", "Blue IP"], "rows": [
+              ["Colour", "White or light-coloured phosphor", "Coloured phosphor, usually blue"],
+              ["Light behaviour", "Allows emitted light to scatter", "Suppresses scattered laser light"],
+              ["Purpose", "Higher sensitivity", "Higher sharpness"],
+              ["Sharpness", "Lower", "Higher"],
+              ["Application", "General radiography and low-dose imaging", "High-resolution imaging and fine details"]]},
+            {"type": "bullets", "heading": "Summary", "items": [
+              "White IP prioritises sensitivity.",
+              "Blue IP prioritises sharpness and resolution."]}
+          ]
+        },
+        {
+          "id": "image_formation",
+          "label": "Image Formation",
+          "icon": "assets/icons/cr35ndt_psl.png",
+          "info": {
+            "title": "Image Formation (PSL)",
+            "description": "X-rays trap electrons in the phosphor (latent image). A red laser frees them as blue-violet light (~390 nm)."
+          },
+          "media": {"title": "PSL process", "thumbnail": "assets/thumbnails/cr35ndt_psl.jpg", "video": "assets/videos/cr35ndt_psl.mp4", "loopInline": true},
+          "details": [
+            {"type": "steps", "heading": "Image formation in the IP (exposure)", "items": [
+              "The phosphor absorbs X-ray energy.",
+              "Electrons become excited.",
+              "Electrons are trapped in metastable energy states.",
+              "A latent image is formed and stored in the plate."]},
+            {"type": "bullets", "heading": "Latent image", "items": [
+              "Higher radiation exposure produces more trapped electrons.",
+              "The distribution of trapped electrons represents the radiation exposure pattern.",
+              "The latent image remains until stimulated by a laser."]},
+            {"type": "steps", "heading": "During image readout", "items": [
+              "A laser stimulates the trapped electrons.",
+              "Electrons release stored energy as blue light.",
+              "Optical components collect the emitted light.",
+              "A photodetector converts light into electrical signals.",
+              "Signals are amplified and digitized.",
+              "A pixel-based digital radiographic image is produced."]},
+            {"type": "bullets", "heading": "The PSL process (3 stages)", "items": [
+              "Stage 1, Exposure and Capture: X-rays excite electrons in the phosphor; electrons become trapped in metastable energy states; a latent image is stored.",
+              "Stage 2, Stimulation and Reading: a red laser (633–680 nm) stimulates trapped electrons; electrons return to lower energy states.",
+              "Stage 3, Emission and Detection: blue-violet light (approximately 390 nm) is emitted; light travels through the optical system to the PMT; the PMT converts light into electrical signals."]}
+          ]
+        },
+        {
+          "id": "reader",
+          "label": "CR Reader",
+          "icon": "assets/icons/cr35ndt_reader.png",
+          "info": {
+            "title": "CR Reader",
+            "description": "A laser scans the plate, a PMT turns the emitted light into signals, and they are digitized into a pixel image."
+          },
+          "media": {"title": "CR Reader", "thumbnail": "assets/thumbnails/cr35ndt_reader.jpg", "video": "assets/videos/cr35ndt_reader.mp4", "loopInline": true},
+          "details": [
+            {"type": "bullets", "heading": "Reader components", "items": [
+              "Laser", "Beam expander", "Beam splitter", "Scanning mirror", "F-theta lens", "Photodiode", "Light guide", "Blue pass/red block filter", "PMT"]},
+            {"type": "steps", "heading": "Main operating process", "items": [
+              "The plate transport system removes the IP from its cassette.",
+              "A red or infrared laser scans the phosphor layer.",
+              "Trapped electrons release stored energy as blue light through PSL.",
+              "Optical components direct the emitted light to the PMT.",
+              "The PMT converts light into analogue electrical signals.",
+              "Signals are amplified and digitized.",
+              "Digital signals form a pixel matrix.",
+              "Intense white light erases residual trapped electrons so the plate can be reused."]},
+            {"type": "bullets", "heading": "Important operating considerations", "items": [
+              "Laser voltage and PMT gain affect image quality.",
+              "Excessive PMT gain may increase noise.",
+              "Insufficient gain may cause weak signals to be missed.",
+              "Proper calibration ensures consistent image quality."]},
+            {"type": "steps", "heading": "CR process flow", "items": [
+              "X-ray quantum enters the imaging plate.",
+              "Absorption occurs.",
+              "Excited electrons are produced.",
+              "Laser stimulation releases photons.",
+              "Optics collect the emitted photons.",
+              "PMT converts photons into electrical signals.",
+              "Signals undergo amplification.",
+              "Photocurrent is produced."]}
+          ]
+        },
+        {
+          "id": "dark_decay",
+          "label": "Dark Decay",
+          "icon": "assets/icons/cr35ndt_decay.png",
+          "info": {
+            "title": "Dark Decay & Plate Life",
+            "description": "The stored image fades over time (about 25% PSL loss in 8 hours). Read plates promptly and store them properly."
+          },
+          "media": {"title": "Dark decay", "thumbnail": "assets/thumbnails/cr35ndt_decay.jpg", "video": "assets/videos/cr35ndt_decay.mp4", "loopInline": true},
+          "details": [
+            {"type": "bullets", "heading": "Dark decay (fading)", "items": [
+              "Dark decay, also known as fading, is the gradual loss of stored image information before readout.",
+              "It occurs when trapped electrons are released over time.",
+              "This reduces photostimulated luminescence (PSL) intensity.",
+              "The supplied material reports approximately 25% PSL intensity reduction within 8 hours under typical storage conditions.",
+              "Proper storage and timely readout help maintain image quality.",
+              "CR systems can compensate for signal reduction by adjusting PMT gain."]},
+            {"type": "bullets", "heading": "Expected life of imaging plates", "items": [
+              "Imaging plate lifespan is mainly affected by mechanical damage.",
+              "Common causes of deterioration: scratches, abrasion, repeated mechanical stress, high humidity and poor storage conditions.",
+              "Proper handling and maintenance allow repeated reuse."]}
+          ]
+        },
+        {
+          "id": "metallic_screens",
+          "label": "Metallic Screens",
+          "icon": "assets/icons/cr35ndt_screens.png",
+          "info": {
+            "title": "Metallic Screens",
+            "description": "Lead or copper screens reduce scatter and improve sharpness. Good contact with the IP is essential."
+          },
+          "media": {"title": "Metallic screens", "thumbnail": "assets/thumbnails/cr35ndt_screens.jpg", "video": "assets/videos/cr35ndt_screens.mp4", "loopInline": true},
+          "details": [
+            {"type": "bullets", "heading": "Phosphor IP with metallic screens", "items": [
+              "Metallic screens such as lead and copper can be used with imaging plates.",
+              "Main functions: reduce scattered radiation, improve image sharpness, enhance radiographic signals and reduce unwanted background effects.",
+              "Proper contact between the IP and metallic screen is important.",
+              "Poor contact can cause image unsharpness.",
+              "Screen selection depends on radiation energy and specimen thickness."]},
+            {"type": "table", "heading": "Guidance on the usage of metallic screens with IP", "columns": ["Standard / Code", "Focus area", "Guidance"], "rows": [
+              ["ISO 17636-2", "Radiographic testing using digital detectors", "Proper contact between IP and lead/copper screens; addresses scatter and XRF."],
+              ["ASTM E2445", "Performance and long-term stability", "Appropriate shielding materials, such as steel or copper, to reduce backscatter."],
+              ["ASTM E2446", "Manufacturing characterization", "Evaluates contrast sensitivity and screen effects on image quality."],
+              ["ISO 16371-1", "CR system classification", "Evaluates spatial resolution and metallic screen effects."]]}
+          ]
+        },
+        {
+          "id": "image_quality",
+          "label": "Image Quality",
+          "icon": "assets/icons/cr35ndt_quality.png",
+          "info": {
+            "title": "Image Quality",
+            "description": "Nine factors affect CR image quality, including spatial resolution, contrast, SNR and exposure conditions."
+          },
+          "media": {"title": "Image quality", "thumbnail": "assets/thumbnails/cr35ndt_quality.jpg", "video": "assets/videos/cr35ndt_quality.mp4", "loopInline": true},
+          "details": [
+            {"type": "bullets", "heading": "Image quality in the CR reading system (nine main factors)", "items": [
+              "Spatial resolution: the ability to distinguish fine details. Depends on IP pixel size, laser beam diameter and scanner precision.",
+              "Contrast resolution: the ability to distinguish differences in image intensity. Influenced by IP dynamic range, radiation sensitivity and image processing.",
+              "Signal-to-noise ratio (SNR): compares useful signal with background noise. High SNR produces clearer images and is important for detecting low-contrast defects.",
+              "Exposure conditions: radiation energy, exposure time and source-to-detector distance (SDD). Proper exposure ensures adequate penetration and image sharpness.",
+              "IP characteristics: phosphor composition and layer thickness affect sensitivity and resolution. Plate cleanliness and condition influence image quality.",
+              "Scan resolution and processing: scanner resolution affects image detail. Image processing includes noise reduction and edge enhancement.",
+              "Geometrical factors: alignment, magnification and geometric unsharpness affect image quality. Proper collimation reduces scattered radiation.",
+              "Environmental conditions: temperature, humidity and dust can affect CR performance. Poor conditions may damage the IP.",
+              "System calibration and maintenance: regular calibration ensures accurate readings. Proper maintenance maintains consistent performance."]}
+          ]
+        },
+        {
+          "id": "qa",
+          "label": "Quality Assurance",
+          "icon": "assets/icons/cr35ndt_qa.png",
+          "info": {
+            "title": "Quality Assurance",
+            "description": "ISO 16371-1, ASTM E2445 and ASTM E2446 are used to test CR performance and monitor long-term stability."
+          },
+          "media": {"title": "Quality assurance", "thumbnail": "assets/thumbnails/cr35ndt_qa.jpg", "video": "assets/videos/cr35ndt_qa.mp4", "loopInline": true},
+          "details": [
+            {"type": "bullets", "heading": "Quality assurance for CR", "items": [
+              "QA ensures reliability, consistency and accuracy in CR images.",
+              "It uses ISO, ASTM and CEN standards.",
+              "Main QA activities: regular performance testing, monitoring system stability, using suitable test phantoms and maintaining compliance with standards."]},
+            {"type": "bullets", "heading": "ISO 16371-1: performance and stability of CR systems", "items": [
+              "Performance evaluation: conduct baseline tests after installation, establish reference performance values, and evaluate spatial resolution, contrast sensitivity and detector efficiency.",
+              "Long-term stability: perform periodic system testing, monitor image quality changes and identify performance deterioration.",
+              "Evaluation tools: duplex plates and five-groove wedges to evaluate spatial resolution and contrast, and check that the system meets required performance levels.",
+              "Adaptability: allows alternative testing methods with qualified engineering approval, particularly for high-energy applications above 450 keV and specialized system configurations.",
+              "Quality control: requires ongoing process control to ensure consistent CR system performance."]},
+            {"type": "bullets", "heading": "ASTM E2445: performance evaluation and long-term stability", "items": [
+              "Evaluates and compares CR system performance.",
+              "Quantitative characterization: measures spatial resolution, evaluates contrast sensitivity and assesses detector efficiency.",
+              "Uses specialized test phantoms for consistent testing.",
+              "Manufacturers' responsibility: ensures CR systems meet performance requirements and supports long-term stability monitoring.",
+              "NDT-focused: helps select suitable CR systems for industrial inspection and for detecting discontinuities."]},
+            {"type": "bullets", "heading": "ASTM E2446: manufacturing characterization", "items": [
+              "Covers phosphor imaging plates, scanner, software, scanner operating parameters and image display monitor.",
+              "System characterization: evaluates CR system components and supports comparison between different manufacturers.",
+              "Performance testing: evaluates spatial resolution, measures contrast sensitivity and assesses equivalent penetrameter sensitivity (EPS).",
+              "Uses duplex plates and specialized test objects.",
+              "Provides a structured method to verify system performance before deployment.",
+              "Not for long-term monitoring; ASTM E2445 is used for long-term stability monitoring."]},
+            {"type": "table", "heading": "Comparison of CR QA standards", "columns": ["Standard", "Main focus", "Application"], "rows": [
+              ["ISO 16371-1", "Performance and stability", "Classifies and monitors CR system performance."],
+              ["ASTM E2445", "Performance evaluation and long-term stability", "Periodically evaluates system performance."],
+              ["ASTM E2446", "Manufacturing characterization", "Evaluates CR system components and imaging performance."]]}
+          ]
+        }
+      ],
+      "video": "assets/videos/cr35ndt_showcase.mp4",
+      "output": {
+        "type": "fact",
+        "content": "Computed Radiography replaces film with a phosphor imaging plate and a laser reader, enabling digital storage, enhancement and analysis of radiographic images."
+      }
+    }
+  ]
+}

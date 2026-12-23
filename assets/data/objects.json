@@ -1,165 +1,22 @@
 {
   "objects": [
     {
-      "id": "duck",
-      "name": "Rubber Duck",
-      "category": "Classic",
-      "model": "assets/models/duck.glb",
-      "thumbnail": "assets/thumbnails/duck.jpg",
-      "description": "The bathroom icon, stripped back to its essentials. A smooth, rounded body, a bright orange bill and a cheerful tilt make this duck a friendly first object to place in your space. Orbit it to study the simple silhouette before seeing it at tabletop scale in AR.",
-      "parts": [
-        {
-          "id": "bill",
-          "label": "Orange bill",
-          "icon": "assets/icons/duck_bill.png",
-          "info": {
-            "title": "Orange bill",
-            "description": "A short, rounded bill with a soft curve, moulded as one piece with the head so it reads clearly from every angle.",
-            "image": "assets/images/duck_bill.jpg"
-          },
-          "media": {
-            "title": "Bill close-up",
-            "thumbnail": "assets/thumbnails/duck_bill_thumb.jpg",
-            "video": "assets/videos/duck_bill.mp4"
-          },
-          "panelOffset": {"x": 0.45, "y": 0.10, "z": -0.20}
-        },
-        {
-          "id": "body",
-          "label": "Rounded body",
-          "icon": "assets/icons/duck_body.png",
-          "info": {
-            "title": "Rounded body",
-            "description": "A plump, hollow form that keeps the duck upright and stable. Its smooth surface catches highlights beautifully in 3D.",
-            "image": "assets/images/duck_body.jpg"
-          },
-          "media": {
-            "title": "Body turntable",
-            "thumbnail": "assets/thumbnails/duck_body_thumb.jpg",
-            "video": "assets/videos/duck_body.mp4"
-          },
-          "panelOffset": {"x": 0.00, "y": -0.10, "z": -0.25}
-        },
-        {
-          "id": "eyes",
-          "label": "Painted eyes",
-          "icon": "assets/icons/duck_eyes.png",
-          "info": {
-            "title": "Painted eyes",
-            "description": "Two simple side-set eyes give the duck its friendly expression and a clear sense of direction.",
-            "image": "assets/images/duck_eyes.jpg"
-          },
-          "media": {
-            "title": "Eyes detail",
-            "thumbnail": "assets/thumbnails/duck_eyes_thumb.jpg",
-            "video": "assets/videos/duck_eyes.mp4"
-          },
-          "panelOffset": {"x": 0.30, "y": 0.05, "z": -0.15}
-        },
-        {
-          "id": "feet",
-          "label": "Webbed feet",
-          "icon": "assets/icons/duck_feet.png",
-          "info": {
-            "title": "Webbed feet",
-            "description": "Flat, splayed feet let the duck sit steadily on any surface without tipping over.",
-            "image": "assets/images/duck_feet.jpg"
-          },
-          "media": {
-            "title": "Feet detail",
-            "thumbnail": "assets/thumbnails/duck_feet_thumb.jpg",
-            "video": "assets/videos/duck_feet.mp4"
-          },
-          "panelOffset": {"x": -0.10, "y": -0.20, "z": -0.20}
-        }
-      ],
-      "video": "assets/videos/duck_showcase.mp4",
-      "output": {
-        "type": "fact",
-        "content": "Rubber ducks date back to the late 1800s, when manufacturers began moulding floating toys from rubber. The cheerful silhouette has barely changed since, and it remains one of the most recognisable toys in the world."
-      }
-    },
-    {
-      "id": "fox",
-      "name": "Low-Poly Fox",
-      "category": "Wildlife",
-      "model": "assets/models/fox.glb",
-      "thumbnail": "assets/thumbnails/fox.jpg",
-      "description": "A faceted, low-poly take on a red fox caught mid-step. Built from just a few hundred triangles, it shows how clean geometry and a warm vertex-colour gradient can carry plenty of character. Try placing it on a desk or floor and walking around it.",
-      "parts": [
-        {
-          "label": "Pointed ears",
-          "info": "Tall triangular ears stand up from the head, giving the fox an alert outline that stays readable even at a distance."
-        },
-        {
-          "label": "Sweeping tail",
-          "info": "The long tapered brush is modelled as one flowing low-poly form, balancing the pose and adding a sense of motion."
-        },
-        {
-          "label": "Gradient coat",
-          "info": "Cream, amber, burnt orange and charcoal are blended across the vertices instead of using image textures, so the colours stay crisp at any size."
-        }
-      ],
-      "video": "assets/videos/fox_showcase.mp4",
-      "output": {
-        "type": "detail",
-        "content": [
-          "The model uses vertex colours rather than image textures, so it needs very little memory and stays sharp up close.",
-          "Three animation clips are included in the source asset: Survey, Walk and Run.",
-          "The ears and tail are part of the same mesh, which makes the silhouette easy to recognise in camera view."
-        ]
-      }
-    },
-    {
-      "id": "toy_car",
-      "name": "Vintage Toy Car",
-      "category": "Automotive",
-      "model": "assets/models/toy_car.glb",
-      "thumbnail": "assets/thumbnails/toy_car.jpg",
-      "description": "A compact, camera-ready toy car with glossy paint, separate glass and a surprisingly detailed cabin. Rounded fenders and a short wheelbase give it a playful retro character. It is a great object for testing how reflections and transparent materials read in your room.",
-      "parts": [
-        {
-          "label": "Painted body",
-          "info": "Rounded fenders and a short wheelbase create the toy-like proportions, while a clear-coat material gives the paint its shine."
-        },
-        {
-          "label": "Windscreen and windows",
-          "info": "Separate transparent meshes reveal the seats and dashboard inside the cabin without hiding the car's overall shape."
-        },
-        {
-          "label": "Chunky wheels",
-          "info": "Four wide tyres with simple hubs keep the car grounded and make it easy to judge scale when placed on a flat surface."
-        }
-      ],
-      "video": "assets/videos/toy_car_showcase.mp4",
-      "output": {
-        "type": "spec",
-        "content": {
-          "Sample size": "28 cm at its longest side before AR scaling",
-          "Materials": "Painted metal, clear glass, rubber tyres and fabric interior",
-          "Best placed on": "A table, desk or shelf at roughly arm's length",
-          "Try this": "Place the car, then use the scale controls to compare it with a real toy."
-        }
-      }
-    },
-    {
       "id": "durr_cr35ndt",
       "name": "DÜRR NDT CR 35 NDT",
       "category": "Computed Radiography",
-      "model": "assets/models/cr35ndt.glb",
-      "thumbnail": "assets/thumbnails/cr35ndt.jpg",
+      "model": "assets/models/duck.glb",
+      "thumbnail": "assets/thumbnails/duck.jpg",
       "description": "Computed Radiography (CR): digital radiography using a phosphor imaging plate and a laser reader instead of film.",
       "officialUrl": "https://www.duerr-ndt.com/products/computed-radiography/cr-35-ndt.html",
       "parts": [
         {
           "id": "intro",
           "label": "Introduction to CR",
-          "icon": "assets/icons/cr35ndt_intro.png",
           "info": {
             "title": "Introduction to CR",
             "description": "CR replaces film with a phosphor imaging plate. A laser reader turns the stored image into a digital radiograph."
           },
-          "media": {"title": "Introduction to CR", "thumbnail": "assets/thumbnails/cr35ndt_intro.jpg", "video": "assets/videos/cr35ndt_intro.mp4", "loopInline": true},
+          "media": {"title": "Introduction to CR", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
           "details": [
             {"type": "bullets", "heading": "What is CR?", "items": [
               "CR is a digital radiographic technique that replaces conventional radiographic film.",
@@ -181,12 +38,11 @@
         {
           "id": "imaging_plate",
           "label": "Imaging Plate",
-          "icon": "assets/icons/cr35ndt_plate.png",
           "info": {
             "title": "Imaging Plate (IP)",
             "description": "A phosphor layer (BaFBr/BaFI with Eu²⁺) stores X-ray energy and releases it as blue light under a laser."
           },
-          "media": {"title": "Imaging Plate", "thumbnail": "assets/thumbnails/cr35ndt_plate.jpg", "video": "assets/videos/cr35ndt_plate.mp4", "loopInline": true},
+          "media": {"title": "Imaging Plate", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
           "details": [
             {"type": "bullets", "heading": "Material", "items": [
               "The main material used in IPs is photostimulable phosphor (PSP).",
@@ -227,12 +83,11 @@
         {
           "id": "image_formation",
           "label": "Image Formation",
-          "icon": "assets/icons/cr35ndt_psl.png",
           "info": {
             "title": "Image Formation (PSL)",
             "description": "X-rays trap electrons in the phosphor (latent image). A red laser frees them as blue-violet light (~390 nm)."
           },
-          "media": {"title": "PSL process", "thumbnail": "assets/thumbnails/cr35ndt_psl.jpg", "video": "assets/videos/cr35ndt_psl.mp4", "loopInline": true},
+          "media": {"title": "PSL process", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
           "details": [
             {"type": "steps", "heading": "Image formation in the IP (exposure)", "items": [
               "The phosphor absorbs X-ray energy.",
@@ -259,12 +114,11 @@
         {
           "id": "reader",
           "label": "CR Reader",
-          "icon": "assets/icons/cr35ndt_reader.png",
           "info": {
             "title": "CR Reader",
             "description": "A laser scans the plate, a PMT turns the emitted light into signals, and they are digitized into a pixel image."
           },
-          "media": {"title": "CR Reader", "thumbnail": "assets/thumbnails/cr35ndt_reader.jpg", "video": "assets/videos/cr35ndt_reader.mp4", "loopInline": true},
+          "media": {"title": "CR Reader", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
           "details": [
             {"type": "bullets", "heading": "Reader components", "items": [
               "Laser", "Beam expander", "Beam splitter", "Scanning mirror", "F-theta lens", "Photodiode", "Light guide", "Blue pass/red block filter", "PMT"]},
@@ -296,12 +150,11 @@
         {
           "id": "dark_decay",
           "label": "Dark Decay",
-          "icon": "assets/icons/cr35ndt_decay.png",
           "info": {
             "title": "Dark Decay & Plate Life",
             "description": "The stored image fades over time (about 25% PSL loss in 8 hours). Read plates promptly and store them properly."
           },
-          "media": {"title": "Dark decay", "thumbnail": "assets/thumbnails/cr35ndt_decay.jpg", "video": "assets/videos/cr35ndt_decay.mp4", "loopInline": true},
+          "media": {"title": "Dark decay", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
           "details": [
             {"type": "bullets", "heading": "Dark decay (fading)", "items": [
               "Dark decay, also known as fading, is the gradual loss of stored image information before readout.",
@@ -319,12 +172,11 @@
         {
           "id": "metallic_screens",
           "label": "Metallic Screens",
-          "icon": "assets/icons/cr35ndt_screens.png",
           "info": {
             "title": "Metallic Screens",
             "description": "Lead or copper screens reduce scatter and improve sharpness. Good contact with the IP is essential."
           },
-          "media": {"title": "Metallic screens", "thumbnail": "assets/thumbnails/cr35ndt_screens.jpg", "video": "assets/videos/cr35ndt_screens.mp4", "loopInline": true},
+          "media": {"title": "Metallic screens", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
           "details": [
             {"type": "bullets", "heading": "Phosphor IP with metallic screens", "items": [
               "Metallic screens such as lead and copper can be used with imaging plates.",
@@ -342,12 +194,11 @@
         {
           "id": "image_quality",
           "label": "Image Quality",
-          "icon": "assets/icons/cr35ndt_quality.png",
           "info": {
             "title": "Image Quality",
             "description": "Nine factors affect CR image quality, including spatial resolution, contrast, SNR and exposure conditions."
           },
-          "media": {"title": "Image quality", "thumbnail": "assets/thumbnails/cr35ndt_quality.jpg", "video": "assets/videos/cr35ndt_quality.mp4", "loopInline": true},
+          "media": {"title": "Image quality", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
           "details": [
             {"type": "bullets", "heading": "Image quality in the CR reading system (nine main factors)", "items": [
               "Spatial resolution: the ability to distinguish fine details. Depends on IP pixel size, laser beam diameter and scanner precision.",
@@ -364,12 +215,11 @@
         {
           "id": "qa",
           "label": "Quality Assurance",
-          "icon": "assets/icons/cr35ndt_qa.png",
           "info": {
             "title": "Quality Assurance",
             "description": "ISO 16371-1, ASTM E2445 and ASTM E2446 are used to test CR performance and monitor long-term stability."
           },
-          "media": {"title": "Quality assurance", "thumbnail": "assets/thumbnails/cr35ndt_qa.jpg", "video": "assets/videos/cr35ndt_qa.mp4", "loopInline": true},
+          "media": {"title": "Quality assurance", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
           "details": [
             {"type": "bullets", "heading": "Quality assurance for CR", "items": [
               "QA ensures reliability, consistency and accuracy in CR images.",
@@ -401,7 +251,7 @@
           ]
         }
       ],
-      "video": "assets/videos/cr35ndt_showcase.mp4",
+      "video": "assets/videos/duck_showcase.mp4",
       "output": {
         "type": "fact",
         "content": "Computed Radiography replaces film with a phosphor imaging plate and a laser reader, enabling digital storage, enhancement and analysis of radiographic images."

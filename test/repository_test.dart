@@ -70,8 +70,8 @@ void main() {
     test('loads and validates the real assets shipped with the app', () async {
       final objects = await ObjectRepository().loadObjects();
 
-      expect(objects.length, greaterThanOrEqualTo(4));
-      expect(objects.length, lessThanOrEqualTo(4));
+      expect(objects.length, greaterThanOrEqualTo(1));
+      expect(objects.length, lessThanOrEqualTo(1));
       final ids = objects.map((object) => object.id).toSet();
       expect(ids.length, objects.length, reason: 'ids must be unique');
       for (final object in objects) {

@@ -32,8 +32,8 @@ abstract final class AppColors {
 
 /// Material 3 dark theme used across the app.
 abstract final class AppTheme {
-  static const String displayFont = 'SpaceGrotesk';
-  static const String bodyFont = 'Manrope';
+  static const String displayFont = 'Inter';
+  static const String bodyFont = 'Inter';
 
   static ThemeData get dark {
     const scheme = ColorScheme.dark(

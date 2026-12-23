@@ -25,6 +25,7 @@ class ARObject {
     required this.video,
     required this.output,
     this.officialUrl,
+    this.groups,
   });
 
   factory ARObject.fromJson(Map<String, dynamic> json) {
@@ -33,6 +34,15 @@ class ARObject {
       throw const FormatException(
         'Field "parts" must contain at least one part.',
       );
+    }
+
+    List<ARObjectGroup>? groups;
+    if (json['groups'] != null) {
+      final rawGroups = _requiredList(json['groups'], 'groups');
+      groups = <ARObjectGroup>[];
+      for (final raw in rawGroups) {
+        groups.add(ARObjectGroup.fromJson(_requiredMap(raw, 'groups[]')));
+      }
     }
 
     return ARObject(
@@ -50,6 +60,7 @@ class ARObject {
       video: _requiredString(json, 'video'),
       output: ARObjectOutput.fromJson(_requiredMap(json['output'], 'output')),
       officialUrl: _optionalString(json, 'officialUrl'),
+      groups: groups,
     );
   }
 
@@ -83,6 +94,10 @@ class ARObject {
   /// Optional official product page URL, shown as a link button on the detail
   /// screen and opened in the external browser.
   final String? officialUrl;
+
+  /// Optional named groups of parts for objects with many parts.
+  /// When null, the object uses a flat list (legacy behaviour).
+  final List<ARObjectGroup>? groups;
 }
 
 /// A labelled part of an object (for example "Sweeping tail").
@@ -100,6 +115,8 @@ class ARObjectPart {
     this.media,
     this.panelOffset,
     this.details,
+    this.group,
+    this.shortLabel,
   });
 
   factory ARObjectPart.fromJson(Map<String, dynamic> json) {
@@ -149,6 +166,8 @@ class ARObjectPart {
             )
           : null,
       details: sections,
+      group: _optionalString(json, 'group'),
+      shortLabel: _optionalString(json, 'shortLabel'),
     );
   }
 
@@ -175,6 +194,14 @@ class ARObjectPart {
   /// Optional detailed sections shown on the [PartDetailScreen]. When null or
   /// empty, the part has no extended details.
   final List<ARObjectPartDetailSection>? details;
+
+  /// Optional group id this part belongs to. When the object has groups,
+  /// the AR selector shows group pills and part buttons filtered by group.
+  final String? group;
+
+  /// Short text shown under the part icon in the selector bar.
+  /// Falls back to a truncated [info.title] when absent.
+  final String? shortLabel;
 }
 
 /// Info card content for a single part.
@@ -265,16 +292,45 @@ class ARObjectPanelOffset {
   final double z;
 }
 
+/// A named group of parts within an object.
+class ARObjectGroup {
+  const ARObjectGroup({
+    required this.id,
+    required this.title,
+    this.color,
+  });
+
+  factory ARObjectGroup.fromJson(Map<String, dynamic> json) {
+    return ARObjectGroup(
+      id: _requiredString(json, 'id', context: 'groups[]'),
+      title: _requiredString(json, 'title', context: 'groups[]'),
+      color: _optionalString(json, 'color'),
+    );
+  }
+
+  /// Stable, unique identifier for the group.
+  final String id;
+
+  /// Display title shown on the group pill.
+  final String title;
+
+  /// Optional accent color (hex string, e.g. "#7CE7D8") for the group.
+  final String? color;
+}
+
 /// A single detail section on the [PartDetailScreen].
 ///
-/// Supported [type] values: `"bullets"`, `"steps"`, `"table"`.
+/// Supported [type] values: `"bullets"`, `"steps"`, `"table"`, `"image"`.
 class ARObjectPartDetailSection {
   const ARObjectPartDetailSection({
     required this.type,
     required this.heading,
+    this.object,
     this.items,
     this.columns,
     this.rows,
+    this.image,
+    this.caption,
   });
 
   factory ARObjectPartDetailSection.fromJson(Map<String, dynamic> json) {
@@ -287,6 +343,8 @@ class ARObjectPartDetailSection {
     List<String>? items;
     List<String>? columns;
     List<List<String>>? rows;
+    String? image;
+    String? caption;
 
     if (type == 'bullets' || type == 'steps') {
       final rawItems = _requiredList(json['items'], 'parts[].details[].items');
@@ -310,6 +368,9 @@ class ARObjectPartDetailSection {
         for (final rawRow in rawRows)
           List<String>.from((rawRow as List<dynamic>).map((e) => e.toString())),
       ];
+    } else if (type == 'image') {
+      image = _optionalString(json, 'image');
+      caption = _optionalString(json, 'caption');
     }
 
     return ARObjectPartDetailSection(
@@ -318,10 +379,12 @@ class ARObjectPartDetailSection {
       items: items,
       columns: columns,
       rows: rows,
+      image: image,
+      caption: caption,
     );
   }
 
-  /// Section type: `"bullets"`, `"steps"` or `"table"`.
+  /// Section type: `"bullets"`, `"steps"`, `"table"` or `"image"`.
   final String type;
 
   /// Section heading.
@@ -335,6 +398,16 @@ class ARObjectPartDetailSection {
 
   /// Table rows (for `table` type).
   final List<List<String>>? rows;
+
+  /// Asset path of an image (for `image` type).
+  final String? image;
+
+  /// Optional caption shown below the image (for `image` type).
+  final String? caption;
+
+  /// The parent object this section belongs to. Set after construction when
+  /// the section is used in a section list; null when parsed from JSON alone.
+  final ARObject? object;
 }
 
 /// Extensible output payload attached to an object.

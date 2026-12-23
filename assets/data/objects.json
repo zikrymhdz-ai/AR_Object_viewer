@@ -4,14 +4,22 @@
       "id": "durr_cr35ndt",
       "name": "DÜRR NDT CR 35 NDT",
       "category": "Computed Radiography",
-      "model": "assets/models/duck.glb",
+      "model": "assets/models/HDCR.glb",
       "thumbnail": "assets/thumbnails/duck.jpg",
       "description": "Computed Radiography (CR): digital radiography using a phosphor imaging plate and a laser reader instead of film.",
       "officialUrl": "https://www.duerr-ndt.com/products/computed-radiography/cr-35-ndt.html",
+      "groups": [
+        {"id": "basics", "title": "How CR Works"},
+        {"id": "equipment", "title": "Equipment"},
+        {"id": "quality", "title": "Quality & QA"},
+        {"id": "manuals", "title": "ISee! Manuals", "color": "#FFFFC36B"}
+      ],
       "parts": [
         {
           "id": "intro",
           "label": "Introduction to CR",
+          "shortLabel": "Intro",
+          "group": "basics",
           "info": {
             "title": "Introduction to CR",
             "description": "CR replaces film with a phosphor imaging plate. A laser reader turns the stored image into a digital radiograph."
@@ -38,6 +46,8 @@
         {
           "id": "imaging_plate",
           "label": "Imaging Plate",
+          "shortLabel": "Plate",
+          "group": "basics",
           "info": {
             "title": "Imaging Plate (IP)",
             "description": "A phosphor layer (BaFBr/BaFI with Eu²⁺) stores X-ray energy and releases it as blue light under a laser."
@@ -83,6 +93,8 @@
         {
           "id": "image_formation",
           "label": "Image Formation",
+          "shortLabel": "PSL",
+          "group": "basics",
           "info": {
             "title": "Image Formation (PSL)",
             "description": "X-rays trap electrons in the phosphor (latent image). A red laser frees them as blue-violet light (~390 nm)."
@@ -114,6 +126,8 @@
         {
           "id": "reader",
           "label": "CR Reader",
+          "shortLabel": "Reader",
+          "group": "equipment",
           "info": {
             "title": "CR Reader",
             "description": "A laser scans the plate, a PMT turns the emitted light into signals, and they are digitized into a pixel image."
@@ -150,6 +164,8 @@
         {
           "id": "dark_decay",
           "label": "Dark Decay",
+          "shortLabel": "Decay",
+          "group": "equipment",
           "info": {
             "title": "Dark Decay & Plate Life",
             "description": "The stored image fades over time (about 25% PSL loss in 8 hours). Read plates promptly and store them properly."
@@ -172,6 +188,8 @@
         {
           "id": "metallic_screens",
           "label": "Metallic Screens",
+          "shortLabel": "Screens",
+          "group": "equipment",
           "info": {
             "title": "Metallic Screens",
             "description": "Lead or copper screens reduce scatter and improve sharpness. Good contact with the IP is essential."
@@ -194,6 +212,8 @@
         {
           "id": "image_quality",
           "label": "Image Quality",
+          "shortLabel": "Quality",
+          "group": "quality",
           "info": {
             "title": "Image Quality",
             "description": "Nine factors affect CR image quality, including spatial resolution, contrast, SNR and exposure conditions."
@@ -215,6 +235,8 @@
         {
           "id": "qa",
           "label": "Quality Assurance",
+          "shortLabel": "QA",
+          "group": "quality",
           "info": {
             "title": "Quality Assurance",
             "description": "ISO 16371-1, ASTM E2445 and ASTM E2446 are used to test CR performance and monitor long-term stability."
@@ -248,6 +270,48 @@
               ["ISO 16371-1", "Performance and stability", "Classifies and monitors CR system performance."],
               ["ASTM E2445", "Performance evaluation and long-term stability", "Periodically evaluates system performance."],
               ["ASTM E2446", "Manufacturing characterization", "Evaluates CR system components and imaging performance."]]}
+          ]
+        },
+        {
+          "id": "calibration",
+          "label": "Calibration",
+          "shortLabel": "Calibration",
+          "group": "manuals",
+          "info": {
+            "title": "Calibration",
+            "description": "Calibration ensures accurate CR readings by establishing reference values and maintaining detector efficiency over time."
+          },
+          "media": {"title": "Calibration", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
+          "details": [
+            {"type": "image", "heading": "Screenshots", "image": "assets/images/cr35ndt_calibration.jpg", "caption": "Calibration workflow screenshots showing setup and verification steps."}
+          ]
+        },
+        {
+          "id": "grey_value",
+          "label": "Grey Value",
+          "shortLabel": "Grey Value",
+          "group": "manuals",
+          "info": {
+            "title": "Grey Value",
+            "description": "Grey value analysis evaluates the signal response across the dynamic range of the imaging plate for consistent exposure."
+          },
+          "media": {"title": "Grey Value", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
+          "details": [
+            {"type": "image", "heading": "Grey Value Reference", "image": "assets/images/cr35ndt_grey_value.jpg", "caption": "Grey value response curve for the CR imaging plate across exposure levels."}
+          ]
+        },
+        {
+          "id": "srb_snr",
+          "label": "SRB & SNR",
+          "shortLabel": "SRB & SNR",
+          "group": "manuals",
+          "info": {
+            "title": "SRB & SNR",
+            "description": "Signal-to-noise ratio (SNR) and signal-to-background ratio (SRB) measure image quality and defect detectability in CR images."
+          },
+          "media": {"title": "SRB & SNR", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
+          "details": [
+            {"type": "image", "heading": "Duplet wire table", "image": "assets/images/cr35ndt_srb_snr.jpg", "caption": "Wire pair resolution test results for SRB and SNR measurements."}
           ]
         }
       ],

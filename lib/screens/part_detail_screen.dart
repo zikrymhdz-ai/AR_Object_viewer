@@ -4,8 +4,6 @@ import 'package:flutter/services.dart';
 
 import '../models/ar_object.dart';
 import '../theme/app_theme.dart';
-import '../widgets/circle_icon_button.dart';
-
 /// Full-screen page showing the extended details of a single part.
 ///
 /// Pushed on top of the AR screen when the user taps "See more..." on a
@@ -31,16 +29,87 @@ class PartDetailScreen extends StatefulWidget {
 class _PartDetailScreenState extends State<PartDetailScreen> {
   late final ARObjectPart part;
 
+  /// Set of expanded section indices. The first section is expanded by default.
+  final Set<int> _expandedSections = {};
+
+  /// Whether all sections are expanded.
+  bool get _allExpanded {
+    final sections = part.details;
+    if (sections == null || sections.isEmpty) return true;
+    return _expandedSections.length == sections.length;
+  }
+
   @override
   void initState() {
     super.initState();
     part = widget.object.parts[widget.partIndex];
+
+    // Expand the first section by default.
+    final sections = part.details;
+    if (sections != null && sections.isNotEmpty) {
+      _expandedSections.add(0);
+    }
+  }
+
+  /// Toggles the expanded state of [sectionIndex].
+  void _toggleSection(int sectionIndex) {
+    setState(() {
+      if (_expandedSections.contains(sectionIndex)) {
+        _expandedSections.remove(sectionIndex);
+      } else {
+        _expandedSections.add(sectionIndex);
+      }
+    });
+  }
+
+  /// Toggles all sections on or off.
+  void _toggleAllSections() {
+    setState(() {
+      final sections = part.details;
+      if (sections == null || sections.isEmpty) return;
+      if (_allExpanded) {
+        _expandedSections.clear();
+      } else {
+        for (var i = 0; i < sections.length; i++) {
+          _expandedSections.add(i);
+        }
+      }
+    });
+  }
+
+  /// Returns the part index within its group for "Part n of m" display.
+  int _partIndexInGroup() {
+    final groups = widget.object.groups;
+    if (groups == null || groups.isEmpty || part.group == null) {
+      return widget.partIndex + 1;
+    }
+    int count = 0;
+    for (var i = 0; i <= widget.partIndex; i++) {
+      if (widget.object.parts[i].group == part.group) {
+        count++;
+      }
+    }
+    return count;
+  }
+
+  /// Returns the total number of parts in this part's group.
+  int _partCountInGroup() {
+    final groups = widget.object.groups;
+    if (groups == null || groups.isEmpty || part.group == null) {
+      return widget.object.parts.length;
+    }
+    return widget.object.parts.where((p) => p.group == part.group).length;
   }
 
   @override
   Widget build(BuildContext context) {
     final sections = part.details;
     final hasSections = sections != null && sections.isNotEmpty;
+    final groups = widget.object.groups;
+    final activeGroup =
+        part.group != null && groups != null
+            ? groups.firstWhere((g) => g.id == part.group, orElse: () => throw StateError('Group not found'))
+            : null;
 
     return AnnotatedRegion<SystemUiOverlayStyle>(
       value: const SystemUiOverlayStyle(
@@ -61,19 +130,14 @@ class _PartDetailScreenState extends State<PartDetailScreen> {
             SliverToBoxAdapter(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
-                child: Row(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    CircleIconButton(
-                      icon: Icons.arrow_back_rounded,
-                      tooltip: 'Back to AR',
-                      onPressed: () => Navigator.of(context).maybePop(),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: Text(
                             widget.object.name,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
@@ -85,20 +149,60 @@ class _PartDetailScreenState extends State<PartDetailScreen> {
                               height: 1.15,
                             ),
                           ),
-                          const SizedBox(height: 2),
-                          Text(
-                            part.label,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: const TextStyle(
-                              fontFamily: AppTheme.bodyFont,
-                              fontSize: 13,
-                              fontWeight: FontWeight.w600,
-                              color: AppColors.textMuted,
-                              height: 1.2,
+                        ),
+                        if (activeGroup != null) ...[
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 8,
+                              vertical: 4,
+                            ),
+                            decoration: BoxDecoration(
+                              color: _groupColor(activeGroup.color)
+                                  .withValues(alpha: 0.15),
+                              borderRadius: BorderRadius.circular(8),
+                              border: Border.all(
+                                color: _groupColor(activeGroup.color)
+                                    .withValues(alpha: 0.4),
+                              ),
+                            ),
+                            child: Text(
+                              activeGroup.title,
+                              style: const TextStyle(
+                                fontFamily: AppTheme.bodyFont,
+                                fontSize: 10.5,
+                                fontWeight: FontWeight.w700,
+                                color: AppColors.mint,
+                                letterSpacing: 0.5,
+                                height: 1.2,
+                              ),
                             ),
                           ),
                         ],
+                      ],
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      part.label,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: AppTheme.bodyFont,
+                        fontSize: 13,
+                        fontWeight: FontWeight.w600,
+                        color: AppColors.textMuted,
+                        height: 1.2,
+                      ),
+                    ),
+                    const SizedBox(height: 1),
+                    Text(
+                      'Part ${_partIndexInGroup()} of ${_partCountInGroup()}',
+                      style: const TextStyle(
+                        fontFamily: AppTheme.bodyFont,
+                        fontSize: 10.5,
+                        fontWeight: FontWeight.w500,
+                        color: AppColors.textFaint,
+                        height: 1.2,
                       ),
                     ),
                   ],
@@ -116,9 +220,7 @@ class _PartDetailScreenState extends State<PartDetailScreen> {
                   decoration: BoxDecoration(
                     color: AppColors.surfaceHigh.withValues(alpha: 0.72),
                     borderRadius: BorderRadius.circular(20),
-                    border: Border.all(
-                      color: Colors.white.withValues(alpha: 0.18),
-                    ),
+                    border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
                   ),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
@@ -155,11 +257,18 @@ class _PartDetailScreenState extends State<PartDetailScreen> {
               SliverPadding(
                 padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
                 sliver: SliverList(
-                  delegate: SliverChildBuilderDelegate((context, index) {
-                    final sectionList = sections;
-                    final section = sectionList[index];
-                    return _DetailSection(section: section);
-                  }, childCount: sections.length),
+                  delegate: SliverChildBuilderDelegate(
+                    (context, index) {
+                      final section = sections[index];
+                      return _DetailSection(
+                        section: section,
+                        index: index,
+                        isExpanded: _expandedSections.contains(index),
+                        onToggle: () => _toggleSection(index),
+                      );
+                    },
+                    childCount: sections.length,
+                  ),
                 ),
               )
             else
@@ -173,6 +282,37 @@ class _PartDetailScreenState extends State<PartDetailScreen> {
                       fontSize: 13,
                       color: AppColors.textMuted,
                       height: 1.55,
+                    ),
+                  ),
+                ),
+              ),
+
+            // ---- Expand all / Collapse all toggle ----
+            if (hasSections && sections.length > 1)
+              SliverToBoxAdapter(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(20, 8, 20, 4),
+                  child: TextButton.icon(
+                    onPressed: _toggleAllSections,
+                    icon: Icon(
+                      _allExpanded
+                          ? Icons.expand_less_rounded
+                          : Icons.expand_more_rounded,
+                      size: 16,
+                    ),
+                    label: Text(
+                      _allExpanded ? 'Collapse all' : 'Expand all',
+                      style: const TextStyle(
+                        fontFamily: AppTheme.bodyFont,
+                        fontSize: 12,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.mint,
+                      ),
+                    ),
+                    style: TextButton.styleFrom(
+                      minimumSize: Size.zero,
+                      tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                      padding: const EdgeInsets.symmetric(vertical: 8),
                     ),
                   ),
                 ),
@@ -203,28 +343,62 @@ class _PartDetailScreenState extends State<PartDetailScreen> {
       ),
     );
   }
+
+  /// Returns the accent color for a group, falling back to mint.
+  Color _groupColor(String? hex) {
+    if (hex == null || hex.isEmpty) return AppColors.mint;
+    try {
+      final cleaned = hex.replaceFirst('#', '');
+      if (cleaned.length == 6) {
+        return Color(int.parse('0xFF$cleaned'));
+      }
+    } catch (_) {}
+    return AppColors.mint;
+  }
 }
 
 /// Renders a single detail section based on its type.
+///
+/// Sections can be collapsed/expanded via [isExpanded] and [onToggle].
 class _DetailSection extends StatelessWidget {
-  const _DetailSection({required this.section});
+  const _DetailSection({
+    required this.section,
+    required this.index,
+    required this.isExpanded,
+    required this.onToggle,
+  });
 
   final ARObjectPartDetailSection section;
+  final int index;
+  final bool isExpanded;
+  final VoidCallback onToggle;
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.surface.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.12)),
-      ),
+    if (!isExpanded) {
+      return const SizedBox.shrink();
+    }
+
+    switch (section.type) {
+      case 'bullets':
+      case 'steps':
+        return _buildListSection(section);
+      case 'table':
+        return _buildTableSection(section);
+      case 'image':
+        return _buildImageSection(section);
+      default:
+        return _buildListSection(section);
+    }
+  }
+
+  Widget _buildListSection(ARObjectPartDetailSection section) {
+    final items = section.items ?? <String>[];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          // ---- Heading ----
           Text(
             section.heading,
             style: const TextStyle(
@@ -235,89 +409,136 @@ class _DetailSection extends StatelessWidget {
               height: 1.2,
             ),
           ),
-          const SizedBox(height: 12),
+          const SizedBox(height: 10),
+          ...items.map(
+            (item) => Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Text(
+                    '• ',
+                    style: TextStyle(
+                      fontFamily: AppTheme.bodyFont,
+                      fontSize: 13,
+                      color: AppColors.mint,
+                      height: 1.5,
+                    ),
+                  ),
+                  Expanded(
+                    child: Text(
+                      item,
+                      style: const TextStyle(
+                        fontFamily: AppTheme.bodyFont,
+                        fontSize: 13,
+                        color: AppColors.text,
+                        height: 1.5,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
 
-          // ---- Content by type ----
-          if (section.type == 'bullets' && section.items != null) ...[
-            for (final item in section.items!) ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 7,
-                      height: 7,
-                      decoration: BoxDecoration(
-                        color: AppColors.mint,
-                        shape: BoxShape.circle,
-                      ),
-                    ),
-                    const SizedBox(width: 12),
+  Widget _buildTableSection(ARObjectPartDetailSection section) {
+    final columns = section.columns ?? <String>[];
+    final rows = section.rows ?? <List<String>>[];
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            section.heading,
+            style: const TextStyle(
+              fontFamily: AppTheme.displayFont,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppColors.text,
+              height: 1.2,
+            ),
+          ),
+          const SizedBox(height: 10),
+          ...rows.map(
+            (row) => Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Row(
+                children: [
+                  for (var i = 0; i < columns.length && i < row.length; i++) ...[
+                    if (i > 0) const SizedBox(width: 16),
                     Expanded(
                       child: Text(
-                        item,
+                        row[i],
                         style: const TextStyle(
                           fontFamily: AppTheme.bodyFont,
-                          fontSize: 13,
+                          fontSize: 12.5,
                           color: AppColors.text,
-                          height: 1.55,
+                          height: 1.4,
                         ),
                       ),
                     ),
                   ],
+                ],
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildImageSection(ARObjectPartDetailSection section) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 16, 20, 0),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            section.heading,
+            style: const TextStyle(
+              fontFamily: AppTheme.displayFont,
+              fontSize: 16,
+              fontWeight: FontWeight.w700,
+              color: AppColors.text,
+              height: 1.2,
+            ),
+          ),
+          if (section.image != null) ...[
+            const SizedBox(height: 10),
+            ClipRRect(
+              borderRadius: BorderRadius.circular(12),
+              child: Image.asset(
+                section.image!,
+                fit: BoxFit.cover,
+                errorBuilder: (_, _, _) => Container(
+                  height: 160,
+                  color: AppColors.surfaceHighest,
+                  child: const Icon(
+                    Icons.broken_image_rounded,
+                    color: AppColors.textFaint,
+                    size: 32,
+                  ),
                 ),
               ),
-            ],
-          ] else if (section.type == 'steps' && section.items != null) ...[
-            for (var i = 0; i < section.items!.length; i++) ...[
-              Padding(
-                padding: const EdgeInsets.only(bottom: 8),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Container(
-                      width: 24,
-                      height: 24,
-                      alignment: Alignment.center,
-                      decoration: BoxDecoration(
-                        color: AppColors.mint.withValues(alpha: 0.15),
-                        borderRadius: BorderRadius.circular(12),
-                        border: Border.all(
-                          color: AppColors.mint.withValues(alpha: 0.4),
-                        ),
-                      ),
-                      child: Text(
-                        '${i + 1}',
-                        style: const TextStyle(
-                          fontFamily: AppTheme.bodyFont,
-                          fontSize: 12,
-                          fontWeight: FontWeight.w700,
-                          color: AppColors.mint,
-                          height: 1,
-                        ),
-                      ),
-                    ),
-                    const SizedBox(width: 12),
-                    Expanded(
-                      child: Text(
-                        section.items![i],
-                        style: const TextStyle(
-                          fontFamily: AppTheme.bodyFont,
-                          fontSize: 13,
-                          color: AppColors.text,
-                          height: 1.55,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+            ),
+          ],
+          if (section.caption != null) ...[
+            const SizedBox(height: 8),
+            Text(
+              section.caption!,
+              style: const TextStyle(
+                fontFamily: AppTheme.bodyFont,
+                fontSize: 11.5,
+                color: AppColors.textMuted,
+                fontStyle: FontStyle.italic,
+                height: 1.4,
               ),
-            ],
-          ] else if (section.type == 'table' &&
-              section.columns != null &&
-              section.rows != null) ...[
-            _DetailTable(columns: section.columns!, rows: section.rows!),
+            ),
           ],
         ],
       ),
@@ -325,79 +546,7 @@ class _DetailSection extends StatelessWidget {
   }
 }
 
-/// Renders a table section with columns and rows.
-class _DetailTable extends StatelessWidget {
-  const _DetailTable({required this.columns, required this.rows});
-
-  final List<String> columns;
-  final List<List<String>> rows;
-
-  @override
-  Widget build(BuildContext context) {
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.start,
-      children: [
-        // ---- Header row ----
-        Container(
-          padding: const EdgeInsets.symmetric(vertical: 8),
-          decoration: BoxDecoration(
-            color: AppColors.surfaceHighest.withValues(alpha: 0.5),
-            borderRadius: const BorderRadius.vertical(top: Radius.circular(12)),
-          ),
-          child: Row(
-            children: [
-              for (final col in columns)
-                Expanded(
-                  child: Text(
-                    col,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
-                      fontFamily: AppTheme.bodyFont,
-                      fontSize: 11.5,
-                      fontWeight: FontWeight.w700,
-                      color: AppColors.mint,
-                      height: 1.3,
-                    ),
-                  ),
-                ),
-            ],
-          ),
-        ),
-        // ---- Data rows ----
-        for (final row in rows)
-          Container(
-            padding: const EdgeInsets.symmetric(vertical: 8),
-            decoration: BoxDecoration(
-              border: Border(
-                bottom: BorderSide(color: Colors.white.withValues(alpha: 0.08)),
-              ),
-            ),
-            child: Row(
-              children: [
-                for (final cell in row)
-                  Expanded(
-                    child: Text(
-                      cell,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(
-                        fontFamily: AppTheme.bodyFont,
-                        fontSize: 12,
-                        color: AppColors.text,
-                        height: 1.4,
-                      ),
-                    ),
-                  ),
-              ],
-            ),
-          ),
-      ],
-    );
-  }
-}
-
-/// Previous / Next part navigation row.
+/// Navigation between parts (Previous / Next).
 class _PartNavigation extends StatelessWidget {
   const _PartNavigation({
     required this.object,
@@ -409,57 +558,61 @@ class _PartNavigation extends StatelessWidget {
   final int currentIndex;
   final ValueChanged<int> onPartChanged;
 
+  bool get _hasPrevious => currentIndex > 0;
+  bool get _hasNext => currentIndex < object.parts.length - 1;
+
   @override
   Widget build(BuildContext context) {
-    final hasPrevious = currentIndex > 0;
-    final hasNext = currentIndex < object.parts.length - 1;
-
-    return Container(
-      padding: const EdgeInsets.all(18),
-      decoration: BoxDecoration(
-        color: AppColors.surfaceHigh.withValues(alpha: 0.72),
-        borderRadius: BorderRadius.circular(20),
-        border: Border.all(color: Colors.white.withValues(alpha: 0.18)),
-      ),
-      child: Row(
-        children: [
-          // ---- Previous ----
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: hasPrevious
-                  ? () => onPartChanged(currentIndex - 1)
-                  : null,
-              icon: const Icon(Icons.chevron_left_rounded, size: 18),
-              label: const Text('Previous part'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: hasPrevious
+    return Row(
+      children: [
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed:
+                _hasPrevious ? () => onPartChanged(currentIndex - 1) : null,
+            icon: const Icon(Icons.chevron_left_rounded, size: 18),
+            label: const Text('Previous'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor:
+                  _hasPrevious ? AppColors.mint : AppColors.textFaint,
+              side: BorderSide(
+                color: _hasPrevious
                     ? AppColors.mint
-                    : AppColors.textFaint,
-                side: BorderSide(
-                  color: hasPrevious ? AppColors.mint : AppColors.outlineSoft,
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 12),
+                    : Colors.white.withValues(alpha: 0.12),
+                width: 1,
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
           ),
-          const SizedBox(width: 12),
-          // ---- Next ----
-          Expanded(
-            child: OutlinedButton.icon(
-              onPressed: hasNext ? () => onPartChanged(currentIndex + 1) : null,
-              icon: const Icon(Icons.chevron_right_rounded, size: 18),
-              label: const Text('Next part'),
-              style: OutlinedButton.styleFrom(
-                foregroundColor: hasNext ? AppColors.mint : AppColors.textFaint,
-                side: BorderSide(
-                  color: hasNext ? AppColors.mint : AppColors.outlineSoft,
-                ),
-                padding: const EdgeInsets.symmetric(vertical: 12),
+        ),
+        const SizedBox(width: 12),
+        Expanded(
+          child: OutlinedButton.icon(
+            onPressed: _hasNext ? () => onPartChanged(currentIndex + 1) : null,
+            icon: const Icon(Icons.chevron_right_rounded, size: 18),
+            label: const Text('Next'),
+            style: OutlinedButton.styleFrom(
+              foregroundColor: _hasNext ? AppColors.mint : AppColors.textFaint,
+              side: BorderSide(
+                color: _hasNext
+                    ? AppColors.mint
+                    : Colors.white.withValues(alpha: 0.12),
+                width: 1,
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+              minimumSize: Size.zero,
+              tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
               ),
             ),
           ),
-        ],
-      ),
+        ),
+      ],
     );
   }
 }

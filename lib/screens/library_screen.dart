@@ -1,6 +1,5 @@
 // ignore_for_file: deprecated_member_use
 import 'dart:math' as math;
-
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 
@@ -12,7 +11,7 @@ import '../widgets/app_status_view.dart';
 import '../widgets/object_card.dart';
 import 'detail_screen.dart';
 
-/// Home screen: a searchable, filterable grid of the local 3D object library.
+/// Home screen: a grid of the local 3D object library.
 class LibraryScreen extends StatefulWidget {
   const LibraryScreen({
     super.key,
@@ -28,65 +27,14 @@ class LibraryScreen extends StatefulWidget {
 }
 
 class _LibraryScreenState extends State<LibraryScreen> {
-  static const String _allCategory = 'All';
-
-  final TextEditingController _searchController = TextEditingController();
-
   List<ARObject>? _objects;
   ObjectLoadingException? _error;
   bool _loading = true;
-  String _query = '';
-  String _selectedCategory = _allCategory;
 
   @override
   void initState() {
     super.initState();
-    _searchController.addListener(_onSearchChanged);
     _loadObjects();
-  }
-
-  @override
-  void dispose() {
-    _searchController
-      ..removeListener(_onSearchChanged)
-      ..dispose();
-    super.dispose();
-  }
-
-  void _onSearchChanged() {
-    final nextQuery = _searchController.text.trim();
-    if (nextQuery == _query) {
-      return;
-    }
-    setState(() {
-      _query = nextQuery;
-      _selectedCategory = _normaliseCategory(
-        _selectedCategory,
-        _applySearch(nextQuery, _objects ?? const []),
-      );
-    });
-  }
-
-  String _normaliseCategory(String category, List<ARObject> matches) {
-    if (category == _allCategory) {
-      return category;
-    }
-    final stillAvailable = matches.any((object) => object.category == category);
-    return stillAvailable ? category : _allCategory;
-  }
-
-  List<ARObject> _applySearch(String query, List<ARObject> objects) {
-    if (query.isEmpty) {
-      return objects;
-    }
-    final needle = query.toLowerCase();
-    return objects
-        .where(
-          (object) =>
-              object.name.toLowerCase().contains(needle) ||
-              object.category.toLowerCase().contains(needle),
-        )
-        .toList(growable: false);
   }
 
   Future<void> _loadObjects() async {
@@ -103,7 +51,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
       setState(() {
         _objects = objects;
         _loading = false;
-        _selectedCategory = _normaliseCategory(_selectedCategory, objects);
       });
     } on ObjectLoadingException catch (error) {
       if (!mounted) {
@@ -126,25 +73,7 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
   }
 
-  void _selectCategory(String category) {
-    FocusScope.of(context).unfocus();
-    if (category == _selectedCategory) {
-      return;
-    }
-    setState(() => _selectedCategory = category);
-  }
-
-  void _clearFilters() {
-    FocusScope.of(context).unfocus();
-    _searchController.clear();
-    setState(() {
-      _query = '';
-      _selectedCategory = _allCategory;
-    });
-  }
-
   void _openDetail(ARObject object) {
-    FocusScope.of(context).unfocus();
     Navigator.of(context).push(
       MaterialPageRoute<void>(
         builder: (_) => DetailScreen(
@@ -194,19 +123,6 @@ class _LibraryScreenState extends State<LibraryScreen> {
     }
 
     final objects = _objects ?? const <ARObject>[];
-    final searchMatches = _applySearch(_query, objects);
-    final categories = <String>[
-      _allCategory,
-      ...{for (final object in searchMatches) object.category},
-    ];
-    final selectedCategory = categories.contains(_selectedCategory)
-        ? _selectedCategory
-        : _allCategory;
-    final visible = selectedCategory == _allCategory
-        ? searchMatches
-        : searchMatches
-              .where((object) => object.category == selectedCategory)
-              .toList(growable: false);
 
     return LayoutBuilder(
       builder: (context, constraints) {
@@ -242,69 +158,20 @@ class _LibraryScreenState extends State<LibraryScreen> {
                     horizontalPadding,
                     24,
                     horizontalPadding,
-                    0,
-                  ),
-                  sliver: SliverToBoxAdapter(
-                    child: _SearchField(
-                      controller: _searchController,
-                      hasQuery: _query.isNotEmpty,
-                    ),
-                  ),
-                ),
-                SliverToBoxAdapter(
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: 14),
-                    child: SingleChildScrollView(
-                      scrollDirection: Axis.horizontal,
-                      padding: EdgeInsets.symmetric(
-                        horizontal: horizontalPadding,
-                      ),
-                      child: Row(
-                        children: [
-                          for (var index = 0; index < categories.length; index++) ...[
-                            if (index > 0) const SizedBox(width: 8),
-                            _CategoryChip(
-                              label: categories[index],
-                              count: categories[index] == _allCategory
-                                  ? searchMatches.length
-                                  : searchMatches
-                                        .where(
-                                          (object) =>
-                                              object.category ==
-                                              categories[index],
-                                        )
-                                        .length,
-                              selected: categories[index] == selectedCategory,
-                              onTap: () => _selectCategory(categories[index]),
-                            ),
-                          ],
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                SliverPadding(
-                  padding: EdgeInsets.fromLTRB(
-                    horizontalPadding,
-                    24,
-                    horizontalPadding,
                     12,
                   ),
                   sliver: SliverToBoxAdapter(
                     child: _CollectionHeading(
-                      title: _query.isEmpty && selectedCategory == _allCategory
-                          ? 'The collection'
-                          : 'Results',
+                      title: 'The collection',
                       detail:
-                          '${visible.length} of ${objects.length} '
-                          '${objects.length == 1 ? 'object' : 'objects'}',
+                          '${objects.length} ${objects.length == 1 ? 'object' : 'objects'}',
                     ),
                   ),
                 ),
-                if (visible.isEmpty)
+                if (objects.isEmpty)
                   SliverFillRemaining(
                     hasScrollBody: false,
-                    child: _EmptyResults(onClear: _clearFilters),
+                    child: _EmptyResults(),
                   )
                 else
                   SliverPadding(
@@ -320,14 +187,14 @@ class _LibraryScreenState extends State<LibraryScreen> {
                       ),
                       delegate: SliverChildBuilderDelegate(
                         (context, index) {
-                          final object = visible[index];
+                          final object = objects[index];
                           return ObjectCard(
                             key: ValueKey(object.id),
                             object: object,
                             onTap: () => _openDetail(object),
                           );
                         },
-                        childCount: visible.length,
+                        childCount: objects.length,
                       ),
                     ),
                   ),
@@ -491,154 +358,7 @@ class _LibraryHeader extends StatelessWidget {
             ),
           ],
         ),
-        const SizedBox(height: 34),
-        Semantics(
-          header: true,
-          child: Text.rich(
-            TextSpan(
-              style: textTheme.displayLarge?.copyWith(fontSize: 39),
-              children: const [
-                TextSpan(text: 'Bring objects\n'),
-                TextSpan(
-                  text: 'into your space.',
-                  style: TextStyle(color: AppColors.mint),
-                ),
-              ],
-            ),
-          ),
-        ),
-        const SizedBox(height: 14),
-        ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 460),
-          child: Text(
-            'Pick a model, study it from every angle, then place it anywhere '
-            'in your space through your camera.',
-            style: textTheme.bodyMedium?.copyWith(
-              color: AppColors.textMuted,
-              fontSize: 14.5,
-              height: 1.62,
-            ),
-          ),
-        ),
       ],
-    );
-  }
-}
-
-class _SearchField extends StatelessWidget {
-  const _SearchField({required this.controller, required this.hasQuery});
-
-  final TextEditingController controller;
-  final bool hasQuery;
-
-  @override
-  Widget build(BuildContext context) {
-    return TextField(
-      controller: controller,
-      textInputAction: TextInputAction.search,
-      onTapOutside: (_) => FocusScope.of(context).unfocus(),
-      style: const TextStyle(
-        fontFamily: AppTheme.bodyFont,
-        fontSize: 15,
-        fontWeight: FontWeight.w600,
-        color: AppColors.text,
-      ),
-      decoration: InputDecoration(
-        hintText: 'Search objects or categories',
-        prefixIcon: const Padding(
-          padding: EdgeInsets.only(left: 6, right: 2),
-          child: Icon(Icons.search_rounded, size: 22),
-        ),
-        suffixIcon: hasQuery
-            ? Padding(
-                padding: const EdgeInsets.only(right: 4),
-                child: IconButton(
-                  onPressed: controller.clear,
-                  tooltip: 'Clear search',
-                  icon: const Icon(Icons.close_rounded, size: 20),
-                ),
-              )
-            : null,
-      ),
-    );
-  }
-}
-
-class _CategoryChip extends StatelessWidget {
-  const _CategoryChip({
-    required this.label,
-    required this.count,
-    required this.selected,
-    required this.onTap,
-  });
-
-  final String label;
-  final int count;
-  final bool selected;
-  final VoidCallback onTap;
-
-  @override
-  Widget build(BuildContext context) {
-    final foreground = selected ? const Color(0xFF04231F) : AppColors.text;
-
-    return Semantics(
-      button: true,
-      selected: selected,
-      label: '$label, $count ${count == 1 ? 'object' : 'objects'}',
-      excludeSemantics: true,
-      child: Material(
-        color: Colors.transparent,
-        borderRadius: BorderRadius.circular(99),
-        clipBehavior: Clip.antiAlias,
-        child: InkWell(
-          onTap: onTap,
-          splashColor: AppColors.mint.withValues(alpha: 0.14),
-          highlightColor: Colors.white.withValues(alpha: 0.04),
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 180),
-            curve: Curves.easeOut,
-            padding: const EdgeInsets.symmetric(horizontal: 15, vertical: 10),
-            decoration: BoxDecoration(
-              color: selected
-                  ? AppColors.mint
-                  : AppColors.surface.withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(99),
-              border: Border.all(
-                color: selected ? AppColors.mint : AppColors.outlineSoft,
-              ),
-            ),
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Text(
-                  label,
-                  style: TextStyle(
-                    fontFamily: AppTheme.bodyFont,
-                    fontSize: 13,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 0.1,
-                    color: foreground,
-                    height: 1.1,
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Text(
-                  '$count',
-                  style: TextStyle(
-                    fontFamily: AppTheme.displayFont,
-                    fontSize: 11.5,
-                    fontWeight: FontWeight.w700,
-                    color: selected
-                        ? const Color(0xFF04231F).withValues(alpha: 0.62)
-                        : AppColors.textFaint,
-                    height: 1.1,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ),
-      ),
     );
   }
 }
@@ -677,9 +397,7 @@ class _CollectionHeading extends StatelessWidget {
 }
 
 class _EmptyResults extends StatelessWidget {
-  const _EmptyResults({required this.onClear});
-
-  final VoidCallback onClear;
+  const _EmptyResults();
 
   @override
   Widget build(BuildContext context) {
@@ -702,32 +420,26 @@ class _EmptyResults extends StatelessWidget {
                   border: Border.all(color: AppColors.outlineSoft),
                 ),
                 child: const Icon(
-                  Icons.search_off_rounded,
+                  Icons.inventory_2_outlined,
                   size: 32,
                   color: AppColors.textMuted,
                 ),
               ),
               const SizedBox(height: 20),
               Text(
-                'Nothing matches that search',
+                'No objects in the library',
                 textAlign: TextAlign.center,
                 style: textTheme.titleLarge?.copyWith(fontSize: 20),
               ),
               const SizedBox(height: 8),
               Text(
-                'Try a different object name or category, or clear the '
-                'filters to see the whole collection.',
+                'Add 3D models to assets/models/ and list them in '
+                'assets/data/objects.json to get started.',
                 textAlign: TextAlign.center,
                 style: textTheme.bodyMedium?.copyWith(
                   color: AppColors.textMuted,
                   height: 1.6,
                 ),
-              ),
-              const SizedBox(height: 18),
-              TextButton.icon(
-                onPressed: onClear,
-                icon: const Icon(Icons.filter_alt_off_outlined, size: 18),
-                label: const Text('Clear filters'),
               ),
             ],
           ),

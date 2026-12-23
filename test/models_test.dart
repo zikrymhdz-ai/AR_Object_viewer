@@ -231,9 +231,122 @@ void main() {
       expect(part.media, isNull);
       expect(part.panelOffset, isNull);
       expect(part.details, isNull);
+      expect(part.group, isNull);
+      expect(part.shortLabel, isNull);
       expect(part.info.title, 'Orange bill');
       expect(part.info.description, 'Short and rounded.');
       expect(part.info.image, isNull);
+    });
+
+    test('parses object with groups', () {
+      final json = _validJson()
+        ..['groups'] = <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'basics',
+            'title': 'How CR Works',
+          },
+          <String, dynamic>{
+            'id': 'manuals',
+            'title': 'ISee! Manuals',
+            'color': '#FFFFC36B',
+          },
+        ];
+
+      final object = ARObject.fromJson(json);
+
+      expect(object.groups, hasLength(2));
+      expect(object.groups!.first.id, 'basics');
+      expect(object.groups!.first.title, 'How CR Works');
+      expect(object.groups!.first.color, isNull);
+      expect(object.groups!.last.id, 'manuals');
+      expect(object.groups!.last.title, 'ISee! Manuals');
+      expect(object.groups!.last.color, '#FFFFC36B');
+    });
+
+    test('parses parts with group and shortLabel', () {
+      final json = _validJson()
+        ..['parts'] = <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'intro',
+            'label': 'Introduction to CR',
+            'shortLabel': 'Intro',
+            'group': 'basics',
+            'info': <String, dynamic>{
+              'title': 'Introduction to CR',
+              'description': 'CR replaces film.',
+            },
+          },
+        ];
+
+      final object = ARObject.fromJson(json);
+      final part = object.parts.first;
+
+      expect(part.group, 'basics');
+      expect(part.shortLabel, 'Intro');
+    });
+
+    test('parses image detail section type', () {
+      final json = _validJson()
+        ..['parts'] = <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'calibration',
+            'label': 'Calibration',
+            'shortLabel': 'Calibration',
+            'group': 'manuals',
+            'info': <String, dynamic>{
+              'title': 'Calibration',
+              'description': 'Calibration description.',
+            },
+            'details': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'type': 'image',
+                'heading': 'Screenshots',
+                'image': 'assets/images/cr35ndt_calibration.jpg',
+                'caption': 'Calibration workflow screenshots.',
+              },
+            ],
+          },
+        ];
+
+      final object = ARObject.fromJson(json);
+      final part = object.parts.first;
+
+      expect(part.details, hasLength(1));
+      final section = part.details!.first;
+      expect(section.type, 'image');
+      expect(section.heading, 'Screenshots');
+      expect(section.image, 'assets/images/cr35ndt_calibration.jpg');
+      expect(section.caption, 'Calibration workflow screenshots.');
+      expect(section.items, isNull);
+      expect(section.columns, isNull);
+      expect(section.rows, isNull);
+    });
+
+    test('image section with missing asset path still parses', () {
+      final json = _validJson()
+        ..['parts'] = <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'calibration',
+            'label': 'Calibration',
+            'info': <String, dynamic>{
+              'title': 'Calibration',
+              'description': 'Calibration description.',
+            },
+            'details': <Map<String, dynamic>>[
+              <String, dynamic>{
+                'type': 'image',
+                'heading': 'Screenshots',
+              },
+            ],
+          },
+        ];
+
+      final object = ARObject.fromJson(json);
+      final section = object.parts.first.details!.first;
+
+      expect(section.type, 'image');
+      expect(section.image, isNull);
+      expect(section.caption, isNull);
     });
   });
 }

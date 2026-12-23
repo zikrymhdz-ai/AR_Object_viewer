@@ -217,6 +217,12 @@ internal class AndroidARView(
                                 result.error("Error", "could not get camera pose", null)
                             }
                         }
+                        "worldToScreen" -> {
+                            val x = call.argument<Double>("x") ?: 0.0
+                            val y = call.argument<Double>("y") ?: 0.0
+                            val z = call.argument<Double>("z") ?: 0.0
+                            result.success(worldToScreen(x, y, z))
+                        }
                         "snapshot" -> {
                             val width = glSurfaceView.width
                             val height = glSurfaceView.height
@@ -1192,6 +1198,105 @@ internal class AndroidARView(
         } catch (_: Exception) {
             false
         }
+    }
+
+    /// Projects a world-space position (x, y, z in meters) to screen coordinates.
+    /// Returns a map with keys: x, y (logical pixels), depth (meters), visible (Boolean).
+    private fun worldToScreen(x: Double, y: Double, z: Double): Map<String, Any> {
+        val session = session ?: return mapOf("visible" to false)
+        val frame = currentFrame ?: return mapOf("visible" to false)
+
+        val camera = frame.camera
+        val cameraPose = camera.displayOrientedPose
+
+        // World → camera space (inverse of camera→world)
+        val viewMatrix = FloatArray(16)
+        cameraPose.inverse().toMatrix(viewMatrix, 0)
+
+        // Build projection matrix from camera intrinsics
+        val intrinsics = camera.imageIntrinsics
+        val projMatrix = FloatArray(16)
+        buildProjectionMatrixFromIntrinsics(intrinsics, glSurfaceView.width, glSurfaceView.height, projMatrix)
+
+        // World → camera → clip → NDC → screen
+        val pointWorld = FloatArray(4)
+        pointWorld[0] = x.toFloat()
+        pointWorld[1] = y.toFloat()
+        pointWorld[2] = z.toFloat()
+        pointWorld[3] = 1.0f
+
+        val pointCamera = FloatArray(4)
+        Matrix.multiplyMV(pointCamera, 0, viewMatrix, 0, pointWorld, 0)
+
+        val pointClip = FloatArray(4)
+        Matrix.multiplyMV(pointClip, 0, projMatrix, 0, pointCamera, 0)
+
+        if (pointClip[3] == 0f) {
+            return mapOf("visible" to false)
+        }
+
+        val ndcX = pointClip[0] / pointClip[3]
+        val ndcY = pointClip[1] / pointClip[3]
+        val ndcZ = pointClip[2] / pointClip[3]
+
+        // In ARCore camera space, Z points backward; points in front have negative Z.
+        val depth = -pointCamera[2]
+        if (depth <= 0.001f) {
+            return mapOf("visible" to false, "depth" to depth.toDouble())
+        }
+
+        val screenX = (ndcX + 1.0) / 2.0 * glSurfaceView.width.toDouble()
+        val screenY = (1.0 - ndcY) / 2.0 * glSurfaceView.height.toDouble()
+
+        // Frustum culling
+        val visible = ndcX >= -1.0 && ndcX <= 1.0 &&
+            ndcY >= -1.0 && ndcY <= 1.0 &&
+            depth > 0.001f
+
+        return mapOf(
+            "x" to screenX,
+            "y" to screenY,
+            "depth" to depth.toDouble(),
+            "visible" to visible
+        )
+    }
+
+    /// Builds an OpenGL-style projection matrix from ARCore camera intrinsics.
+    private fun buildProjectionMatrixFromIntrinsics(
+        intrinsics: CameraIntrinsics,
+        width: Int,
+        height: Int,
+        outMatrix: FloatArray
+    ) {
+        val fx = intrinsics.focalLength.x
+        val fy = intrinsics.focalLength.y
+        val cx = intrinsics.principalPoint.x
+        val cy = intrinsics.principalPoint.y
+        val w = width.toFloat()
+        val h = height.toFloat()
+        val near = 0.05f
+        val far = 200.0f
+
+        Matrix.setIdentityM(outMatrix, 0)
+        outMatrix[0] = 2.0f * fx / w
+        outMatrix[1] = 0f
+        outMatrix[2] = 0f
+        outMatrix[3] = 0f
+
+        outMatrix[4] = 0f
+        outMatrix[5] = 2.0f * fy / h
+        outMatrix[6] = 0f
+        outMatrix[7] = 0f
+
+        outMatrix[8] = 1.0f - 2.0f * cx / w
+        outMatrix[9] = 2.0f * cy / h - 1.0f
+        outMatrix[10] = -(far + near) / (far - near)
+        outMatrix[11] = -1.0f
+
+        outMatrix[12] = 0f
+        outMatrix[13] = 0f
+        outMatrix[14] = -2.0f * far * near / (far - near)
+        outMatrix[15] = 0f
     }
 
     private fun removeAnchor(name: String) {

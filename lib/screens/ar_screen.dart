@@ -39,7 +39,6 @@ import '../widgets/media_card.dart';
 import '../widgets/object_info_sheet.dart';
 import '../widgets/object_output_sheet.dart';
 import '../widgets/object_video_sheet.dart';
-import '../widgets/part_selector_bar.dart';
 import 'part_detail_screen.dart';
 import '../widgets/scan_reticle.dart';
 
@@ -169,6 +168,10 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
   bool _supportCheckInFlight = false;
   bool _permissionFlowInFlight = false;
   bool _fetchingCameraPose = false;
+
+  /// Currently selected group id (null when no group is selected).
+  /// Only used when the object has groups defined.
+  String? _selectedGroupId;
 
   @override
   void initState() {
@@ -569,6 +572,19 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
       setState(() => _selectedPart = null);
     } else {
       setState(() => _selectedPart = part);
+    }
+  }
+
+  /// Selects or deselects a part group. When [groupId] is `null` (or the same
+  /// group is tapped again), no group is active and no part buttons are shown.
+  void _selectGroup(String? groupId) {
+    if (!mounted) {
+      return;
+    }
+    if (_selectedGroupId == groupId) {
+      setState(() => _selectedGroupId = null);
+    } else {
+      setState(() => _selectedGroupId = groupId);
     }
   }
 
@@ -1023,7 +1039,34 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
 
   // ---- Part selector bar -----------------------------------------------------
 
+  /// Returns the parts visible in the selector bar.
+  /// When the object has groups and a group is selected, only that group's
+  /// parts are shown. Otherwise all parts are shown.
+  List<ARObjectPart> _visibleParts() {
+    final groups = widget.object.groups;
+    if (groups == null || groups.isEmpty || _selectedGroupId == null) {
+      return widget.object.parts;
+    }
+    return widget.object.parts
+        .where((part) => part.group == _selectedGroupId)
+        .toList(growable: false);
+  }
+
+  /// Returns the active group (matching [_selectedGroupId]) or null.
+  ARObjectGroup? _activeGroup() {
+    final groups = widget.object.groups;
+    if (groups == null || groups.isEmpty || _selectedGroupId == null) {
+      return null;
+    }
+    return groups.firstWhere((g) => g.id == _selectedGroupId, orElse: () => throw StateError('Group not found'));
+  }
+
   Widget _buildPartSelectorBar(BuildContext context) {
+    final groups = widget.object.groups;
+    final hasGroups = groups != null && groups.isNotEmpty;
+    final visibleParts = _visibleParts();
+    final activeGroup = _activeGroup();
+
     return GestureDetector(
       onLongPress: () {
         setState(() {
@@ -1031,10 +1074,106 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
           _debugFov = ArProjection.fovDegrees;
         });
       },
-      child: PartSelectorBar(
-        parts: widget.object.parts,
-        selectedPart: _selectedPart,
-        onPartSelected: _selectPart,
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          // ---- Group pills (only when object has groups) ----
+          if (hasGroups) ...[
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 10, 16, 6),
+              child: SizedBox(
+                height: 32,
+                child: ListView(
+                  scrollDirection: Axis.horizontal,
+                  children: [
+                    // All groups pill (shows all parts when active)
+                    _GroupPill(
+                      label: 'All',
+                      isSelected: _selectedGroupId == null,
+                      onTap: () {
+                        _selectGroup(null);
+                        // When switching to "All", deselect any part
+                        if (_selectedPart != null) {
+                          _selectPart(null);
+                        }
+                      },
+                    ),
+                    const SizedBox(width: 8),
+                    ...groups.map(
+                      (group) => Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: _GroupPill(
+                          label: group.title,
+                          isSelected: _selectedGroupId == group.id,
+                          color: group.color,
+                          onTap: () {
+                            _selectGroup(group.id);
+                            // When switching groups, deselect any part
+                            if (_selectedPart != null) {
+                              _selectPart(null);
+                            }
+                          },
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+          // ---- Part buttons ----
+          SizedBox(
+            height: 56,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              children: [
+                // ---- START / overview button ----
+                _PartButton(
+                  icon: Icons.home_rounded,
+                  label: 'START',
+                  isSelected: _selectedPart == null,
+                  onTap: () => _selectPart(null),
+                ),
+                const SizedBox(width: 12),
+                // ---- One button per visible part ----
+                ...visibleParts.map(
+                  (part) => Padding(
+                    padding: const EdgeInsets.only(right: 12),
+                    child: _PartButton(
+                      icon: Icons.label_outline_rounded,
+                      label: part.shortLabel ?? part.label,
+                      isSelected: _selectedPart?.id == part.id,
+                      onTap: () {
+                        if (_selectedPart?.id == part.id) {
+                          _selectPart(null);
+                        } else {
+                          _selectPart(part);
+                        }
+                      },
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          // ---- Group label hint (shown when a group is active) ----
+          if (hasGroups && activeGroup != null)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 0),
+              child: Text(
+                'Parts in ${activeGroup.title}',
+                style: const TextStyle(
+                  fontFamily: AppTheme.bodyFont,
+                  fontSize: 10.5,
+                  fontWeight: FontWeight.w600,
+                  color: AppColors.textMuted,
+                  letterSpacing: 0.3,
+                  height: 1.3,
+                ),
+              ),
+            ),
+        ],
       ),
     );
   }
@@ -1763,6 +1902,73 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
 
 // ---- Small presentational pieces ---------------------------------------------
 
+/// A single group pill in the part selector bar.
+///
+/// Shows the group title with optional accent color. When selected, it has
+/// a filled background; when unselected it is outlined.
+class _GroupPill extends StatelessWidget {
+  const _GroupPill({
+    required this.label,
+    required this.isSelected,
+    this.color,
+    required this.onTap,
+  });
+
+  final String label;
+  final bool isSelected;
+  final String? color;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = isSelected
+        ? (color != null ? Color(int.parse('0xFF${color!.replaceFirst('#', '')}')).withValues(alpha: 0.18) : AppColors.mint.withValues(alpha: 0.18))
+        : Colors.white.withValues(alpha: 0.05);
+    final ring = isSelected
+        ? (color != null ? Color(int.parse('0xFF${color!.replaceFirst('#', '')}')) : AppColors.mint)
+        : Colors.white.withValues(alpha: 0.08);
+    final textColor = isSelected
+        ? const Color(0xFF04231F)
+        : AppColors.textMuted;
+
+    return Semantics(
+      button: true,
+      selected: isSelected,
+      label: '$label ${isSelected ? 'selected' : 'not selected'}',
+      excludeSemantics: true,
+      child: Tooltip(
+        message: label,
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 8),
+            decoration: BoxDecoration(
+              color: fill,
+              borderRadius: BorderRadius.circular(99),
+              border: Border.all(
+                color: ring,
+                width: isSelected ? 2 : 1,
+              ),
+            ),
+            child: Text(
+              label,
+              style: TextStyle(
+                fontFamily: AppTheme.bodyFont,
+                fontSize: 11.5,
+                fontWeight: FontWeight.w700,
+                letterSpacing: 0.2,
+                color: textColor,
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
 class _SpinnerBadge extends StatelessWidget {
   const _SpinnerBadge();
 
@@ -2273,6 +2479,95 @@ class _PartVideoDialogState extends State<_PartVideoDialog> {
           ],
         );
       },
+    );
+  }
+}
+
+/// A single circular button in the AR part selector bar.
+///
+/// Mirrors [`PartSelectorBar._PartButton`] but lives here so `ar_screen.dart`
+/// is self-contained. The selected button carries a mint fill and ring;
+/// unselected buttons are subtler.
+class _PartButton extends StatelessWidget {
+  const _PartButton({
+    required this.icon,
+    required this.label,
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final IconData icon;
+  final String label;
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = isSelected
+        ? AppColors.mint.withValues(alpha: 0.18)
+        : Colors.white.withValues(alpha: 0.05);
+    final ring = isSelected
+        ? AppColors.mint
+        : Colors.white.withValues(alpha: 0.08);
+    final iconColor = isSelected
+        ? const Color(0xFF04231F)
+        : Colors.white.withValues(alpha: 0.75);
+    final labelColor = isSelected
+        ? AppColors.mint
+        : AppColors.textMuted;
+
+    return Semantics(
+      button: true,
+      label: '${isSelected ? 'Selected' : 'Select'} $label',
+      child: Tooltip(
+        message: label,
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            width: 56,
+            height: 56,
+            decoration: BoxDecoration(
+              color: fill,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: ring,
+                width: isSelected ? 3 : 1,
+              ),
+              boxShadow: isSelected
+                  ? [
+                      BoxShadow(
+                        color: AppColors.mint.withValues(alpha: 0.3),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(icon, size: 20, color: iconColor),
+                const SizedBox(height: 5),
+                Text(
+                  label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontFamily: AppTheme.bodyFont,
+                    fontSize: 9.5,
+                    fontWeight: FontWeight.w700,
+                    letterSpacing: 0.15,
+                    color: labelColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

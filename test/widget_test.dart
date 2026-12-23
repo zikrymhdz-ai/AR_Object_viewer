@@ -80,49 +80,13 @@ Future<void> _pumpApp(WidgetTester tester, ObjectRepository repository) async {
 }
 
 void main() {
-  testWidgets('library lists objects with name and category', (tester) async {
+  testWidgets('library lists objects with name', (tester) async {
     await _pumpApp(tester, _FakeRepository(const <ARObject>[_duck, _fox]));
 
     expect(find.text('Rubber Duck'), findsOneWidget);
     expect(find.text('Low-Poly Fox'), findsOneWidget);
-    expect(find.textContaining('Bring objects'), findsOneWidget);
-    // Category filters: All plus each distinct category.
-    expect(find.text('All'), findsOneWidget);
-    expect(find.text('Wildlife'), findsOneWidget);
-  });
-
-  testWidgets('search filters the library and clearing restores it', (
-    tester,
-  ) async {
-    await _pumpApp(tester, _FakeRepository(const <ARObject>[_duck, _fox]));
-
-    await tester.enterText(find.byType(TextField), 'fox');
-    await tester.pumpAndSettle();
-
-    expect(find.text('Low-Poly Fox'), findsOneWidget);
-    expect(find.text('Rubber Duck'), findsNothing);
-
-    await tester.tap(find.byTooltip('Clear search'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Rubber Duck'), findsOneWidget);
-    expect(find.text('Low-Poly Fox'), findsOneWidget);
-  });
-
-  testWidgets('search with no matches shows the empty state', (tester) async {
-    await _pumpApp(tester, _FakeRepository(const <ARObject>[_duck, _fox]));
-
-    await tester.enterText(find.byType(TextField), 'spaceship');
-    await tester.pumpAndSettle();
-
-    expect(find.text('Nothing matches that search'), findsOneWidget);
-
-    await tester.ensureVisible(find.text('Clear filters'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('Clear filters'));
-    await tester.pumpAndSettle();
-
-    expect(find.text('Rubber Duck'), findsOneWidget);
+    expect(find.text('LOCAL 3D LIBRARY'), findsOneWidget);
+    expect(find.text('AR OBJECT VIEWER'), findsOneWidget);
   });
 
   testWidgets('a failing catalog shows an error state with retry', (

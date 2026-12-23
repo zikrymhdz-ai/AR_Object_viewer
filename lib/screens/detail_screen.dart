@@ -263,8 +263,10 @@ class _DetailScreenState extends State<DetailScreen> {
                             const SizedBox(width: 10),
                             Expanded(
                               child: Text(
-                                'LOCAL GLB  ·  ${object.parts.length} '
-                                '${object.parts.length == 1 ? 'PART' : 'PARTS'}',
+                                object.groups != null && object.groups!.isNotEmpty
+                                    ? '${object.groups!.length} GROUPS  ·  ${object.parts.length} PARTS'
+                                    : 'LOCAL GLB  ·  ${object.parts.length} '
+                                        '${object.parts.length == 1 ? 'PART' : 'PARTS'}',
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
                                 style: textTheme.labelSmall?.copyWith(

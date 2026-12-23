@@ -78,6 +78,27 @@ class ARSessionManager {
     }
   }
 
+  /// Projects a world-space position to screen coordinates.
+  ///
+  /// Returns a map with keys: [x], [y] (screen position in logical pixels),
+  /// [depth] (distance from camera in meters), [visible] (bool).
+  /// Returns null if the platform channel is unavailable.
+  Future<Map<String, dynamic>?> getWorldToScreen(Vector3 position) async {
+    try {
+      final result = await _channel.invokeMethod<Map<dynamic, dynamic>>(
+        'worldToScreen',
+        {'x': position.x, 'y': position.y, 'z': position.z},
+      );
+      if (result == null) {
+        return null;
+      }
+      return result.map((k, v) => MapEntry(k.toString(), v));
+    } catch (e) {
+      print('Error caught: ' + e.toString());
+      return null;
+    }
+  }
+
   /// Returns the distance in meters between @anchor1 and @anchor2.
   Future<double?> getDistanceBetweenAnchors(
       ARAnchor anchor1, ARAnchor anchor2) async {

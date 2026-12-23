@@ -58,7 +58,7 @@ class PartSelectorBar extends StatelessWidget {
                 padding: const EdgeInsets.only(right: 12),
                 child: _PartButton(
                   icon: _iconFor(part),
-                  label: part.label,
+                  label: part.shortLabel ?? part.label,
                   isSelected: selectedPart?.id == part.id,
                   onTap: () {
                     if (selectedPart?.id == part.id) {

@@ -1268,10 +1268,10 @@ internal class AndroidARView(
         height: Int,
         outMatrix: FloatArray
     ) {
-        val fx = intrinsics.focalLength.x
-        val fy = intrinsics.focalLength.y
-        val cx = intrinsics.principalPoint.x
-        val cy = intrinsics.principalPoint.y
+        val fx = intrinsics.focalLength[0]
+        val fy = intrinsics.focalLength[1]
+        val cx = intrinsics.principalPoint[0]
+        val cy = intrinsics.principalPoint[1]
         val w = width.toFloat()
         val h = height.toFloat()
         val near = 0.05f

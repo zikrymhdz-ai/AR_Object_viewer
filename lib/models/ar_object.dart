@@ -26,6 +26,8 @@ class ARObject {
     required this.output,
     this.officialUrl,
     this.groups,
+    this.arScale = 1.0,
+    this.arYOffset = 0.0,
   });
 
   factory ARObject.fromJson(Map<String, dynamic> json) {
@@ -61,6 +63,8 @@ class ARObject {
       output: ARObjectOutput.fromJson(_requiredMap(json['output'], 'output')),
       officialUrl: _optionalString(json, 'officialUrl'),
       groups: groups,
+      arScale: _optionalDouble(json, 'arScale') ?? 1.0,
+      arYOffset: _optionalDouble(json, 'arYOffset') ?? 0.0,
     );
   }
 
@@ -98,6 +102,15 @@ class ARObject {
   /// Optional named groups of parts for objects with many parts.
   /// When null, the object uses a flat list (legacy behaviour).
   final List<ARObjectGroup>? groups;
+
+  /// Initial scale applied to the model when placed in AR (default 1.0).
+  /// Applied as the node scale at placement time; the on-screen zoom
+  // stepper acts as a multiplier on top of this value.
+  final double arScale;
+
+  /// Vertical offset in metres applied to the anchor at placement time
+  // (default 0.0). Positive values lift the model above the surface.
+  final double arYOffset;
 }
 
 /// A labelled part of an object (for example "Sweeping tail").
@@ -496,6 +509,17 @@ String? _optionalString(Map<String, dynamic> json, String key) {
     return null;
   }
   return value.trim();
+}
+
+double? _optionalDouble(Map<String, dynamic> json, String key) {
+  final value = json[key];
+  if (value == null) {
+    return null;
+  }
+  if (value is! num) {
+    return null;
+  }
+  return value.toDouble();
 }
 
 double _requiredDouble(

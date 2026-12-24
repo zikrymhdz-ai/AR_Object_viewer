@@ -408,5 +408,240 @@ void main() {
       expect(media.video, 'assets/videos/duck_showcase.mp4');
       expect(media.thumbnail, 'assets/thumbnails/duck.jpg');
     });
+
+    test('parses arScale and arYOffset with defaults', () {
+      final object = ARObject.fromJson(_validJson());
+
+      expect(object.arScale, 1.0);
+      expect(object.arYOffset, 0.0);
+    });
+
+    test('parses arScale and arYOffset from JSON', () {
+      final json = _validJson()
+        ..['arScale'] = 0.75
+        ..['arYOffset'] = -0.15;
+
+      final object = ARObject.fromJson(json);
+
+      expect(object.arScale, 0.75);
+      expect(object.arYOffset, -0.15);
+    });
+
+    test('parses isee_workflow with 4 parts and no groups', () {
+      final object = ARObject.fromJson(<String, dynamic>{
+        'id': 'isee_workflow',
+        'name': 'ISee! Workflow',
+        'category': 'Image Analysis',
+        'model': 'assets/models/duck.glb',
+        'thumbnail': 'assets/thumbnails/duck.jpg',
+        'description': 'Step-by-step ISee! software procedures.',
+        'parts': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'overview',
+            'label': 'Overview',
+            'icon': 'assets/icons/isee_overview.png',
+            'info': <String, dynamic>{
+              'title': 'ISee! Workflow',
+              'description': 'Three ISee! procedures.',
+            },
+            'media': <String, dynamic>{
+              'title': 'ISee! Workflow',
+              'thumbnail': 'assets/thumbnails/duck.jpg',
+              'video': 'assets/videos/duck_showcase.mp4',
+              'loopInline': true,
+            },
+          },
+          <String, dynamic>{
+            'id': 'calibration',
+            'label': 'Calibration',
+            'shortLabel': 'Calibration',
+            'group': 'manuals',
+            'info': <String, dynamic>{
+              'title': 'Calibration',
+              'description': 'Calibration description.',
+            },
+            'media': <String, dynamic>{
+              'type': 'image',
+              'title': 'Calibration manual',
+              'image': 'assets/images/cr35ndt_calibration_steps.png',
+              'label': 'Manual · tap to open',
+            },
+          },
+          <String, dynamic>{
+            'id': 'grey_value',
+            'label': 'Grey Value',
+            'shortLabel': 'Grey Value',
+            'group': 'manuals',
+            'info': <String, dynamic>{
+              'title': 'Grey Value',
+              'description': 'Grey Value description.',
+            },
+            'media': <String, dynamic>{
+              'type': 'image',
+              'title': 'Grey Value manual',
+              'image': 'assets/images/cr35ndt_grey_value_steps.png',
+              'label': 'Manual · tap to open',
+            },
+          },
+          <String, dynamic>{
+            'id': 'srb_snr',
+            'label': 'SRB & SNR',
+            'shortLabel': 'SRB & SNR',
+            'group': 'manuals',
+            'info': <String, dynamic>{
+              'title': 'SRB & SNR',
+              'description': 'SRB & SNR description.',
+            },
+            'media': <String, dynamic>{
+              'type': 'image',
+              'title': 'SRB & SNR manual',
+              'image': 'assets/images/cr35ndt_srb_steps.png',
+              'label': 'Manual · tap to open',
+            },
+          },
+        ],
+        'video': 'assets/videos/duck_showcase.mp4',
+        'output': <String, dynamic>{'type': 'fact', 'content': 'ISee! workflow.'},
+        'arScale': 1.0,
+        'arYOffset': 0.0,
+      });
+
+      expect(object.id, 'isee_workflow');
+      expect(object.name, 'ISee! Workflow');
+      expect(object.category, 'Image Analysis');
+      expect(object.groups, isNull);
+      expect(object.parts, hasLength(4));
+      expect(object.parts.map((p) => p.id).toList(),
+          <String>['overview', 'calibration', 'grey_value', 'srb_snr']);
+      expect(object.arScale, 1.0);
+      expect(object.arYOffset, 0.0);
+
+      // overview part uses video media
+      final overview = object.parts.first;
+      expect(overview.id, 'overview');
+      expect(overview.media, isNotNull);
+      expect(overview.media!.type, 'video');
+      expect(overview.media!.loopInline, isTrue);
+
+      // moved parts use image media
+      final cal = object.parts[1];
+      expect(cal.id, 'calibration');
+      expect(cal.media, isNotNull);
+      expect(cal.media!.type, 'image');
+      expect(cal.media!.image, 'assets/images/cr35ndt_calibration_steps.png');
+    });
+
+    test('durr_cr35ndt no longer has officialUrl, manuals group, or moved parts', () {
+      final object = ARObject.fromJson(<String, dynamic>{
+        'id': 'durr_cr35ndt',
+        'name': 'DÜRR NDT CR 35 NDT',
+        'category': 'Computed Radiography',
+        'model': 'assets/models/HDCR.glb',
+        'thumbnail': 'assets/thumbnails/HDCR-thumbnails.jpeg',
+        'description': 'Computed Radiography (CR): digital radiography.',
+        'groups': <Map<String, dynamic>>[
+          <String, dynamic>{'id': 'basics', 'title': 'How CR Works'},
+          <String, dynamic>{'id': 'equipment', 'title': 'Equipment'},
+          <String, dynamic>{'id': 'quality', 'title': 'Quality & QA'},
+        ],
+        'parts': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'intro',
+            'label': 'Introduction to CR',
+            'shortLabel': 'Intro',
+            'group': 'basics',
+            'info': <String, dynamic>{
+              'title': 'Introduction to CR',
+              'description': 'CR replaces film.',
+            },
+          },
+          <String, dynamic>{
+            'id': 'imaging_plate',
+            'label': 'Imaging Plate',
+            'shortLabel': 'Plate',
+            'group': 'basics',
+            'info': <String, dynamic>{
+              'title': 'Imaging Plate',
+              'description': 'IP description.',
+            },
+          },
+          <String, dynamic>{
+            'id': 'image_formation',
+            'label': 'Image Formation',
+            'shortLabel': 'PSL',
+            'group': 'basics',
+            'info': <String, dynamic>{
+              'title': 'Image Formation',
+              'description': 'PSL description.',
+            },
+          },
+          <String, dynamic>{
+            'id': 'reader',
+            'label': 'CR Reader',
+            'shortLabel': 'Reader',
+            'group': 'equipment',
+            'info': <String, dynamic>{
+              'title': 'CR Reader',
+              'description': 'Reader description.',
+            },
+          },
+          <String, dynamic>{
+            'id': 'dark_decay',
+            'label': 'Dark Decay',
+            'shortLabel': 'Decay',
+            'group': 'equipment',
+            'info': <String, dynamic>{
+              'title': 'Dark Decay',
+              'description': 'Dark decay description.',
+            },
+          },
+          <String, dynamic>{
+            'id': 'metallic_screens',
+            'label': 'Metallic Screens',
+            'shortLabel': 'Screens',
+            'group': 'equipment',
+            'info': <String, dynamic>{
+              'title': 'Metallic Screens',
+              'description': 'Screens description.',
+            },
+          },
+          <String, dynamic>{
+            'id': 'image_quality',
+            'label': 'Image Quality',
+            'shortLabel': 'Quality',
+            'group': 'quality',
+            'info': <String, dynamic>{
+              'title': 'Image Quality',
+              'description': 'Image quality description.',
+            },
+          },
+          <String, dynamic>{
+            'id': 'qa',
+            'label': 'Quality Assurance',
+            'shortLabel': 'QA',
+            'group': 'quality',
+            'info': <String, dynamic>{
+              'title': 'Quality Assurance',
+              'description': 'QA description.',
+            },
+          },
+        ],
+        'video': 'assets/videos/duck_showcase.mp4',
+        'output': <String, dynamic>{'type': 'fact', 'content': 'CR fact.'},
+        'arScale': 1.0,
+        'arYOffset': 0.0,
+      });
+
+      expect(object.id, 'durr_cr35ndt');
+      expect(object.officialUrl, isNull);
+      expect(object.groups, hasLength(3));
+      expect(object.groups!.map((g) => g.id).toList(),
+          <String>['basics', 'equipment', 'quality']);
+      expect(object.parts, hasLength(8));
+      final partIds = object.parts.map((p) => p.id).toList();
+      expect(partIds, isNot(contains('calibration')));
+      expect(partIds, isNot(contains('grey_value')));
+      expect(partIds, isNot(contains('srb_snr')));
+    });
   });
 }

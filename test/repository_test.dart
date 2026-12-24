@@ -71,7 +71,7 @@ void main() {
       final objects = await ObjectRepository().loadObjects();
 
       expect(objects.length, greaterThanOrEqualTo(1));
-      expect(objects.length, lessThanOrEqualTo(1));
+      expect(objects.length, lessThanOrEqualTo(2));
       final ids = objects.map((object) => object.id).toSet();
       expect(ids.length, objects.length, reason: 'ids must be unique');
       for (final object in objects) {

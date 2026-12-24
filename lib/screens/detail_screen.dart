@@ -3,7 +3,6 @@ import 'dart:math' as math;
 
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
-import 'package:url_launcher/url_launcher.dart';
 import 'package:model_viewer_plus/model_viewer_plus.dart';
 
 import '../models/ar_object.dart';
@@ -300,8 +299,6 @@ class _DetailScreenState extends State<DetailScreen> {
                           ),
                         ),
                         const SizedBox(height: 24),
-                        if (object.officialUrl != null)
-                          _OfficialUrlButton(url: object.officialUrl!),
                         const SizedBox(height: 30),
                         Row(
                           crossAxisAlignment: CrossAxisAlignment.end,
@@ -790,37 +787,6 @@ class _DetailCtaBar extends StatelessWidget {
             ),
           ),
         ),
-      ),
-    );
-  }
-}
-
-/// A button that opens the object's official product page in the external
-/// browser using `url_launcher`.
-class _OfficialUrlButton extends StatelessWidget {
-  const _OfficialUrlButton({required this.url});
-
-  final String url;
-
-  @override
-  Widget build(BuildContext context) {
-    final textTheme = Theme.of(context).textTheme;
-    return OutlinedButton.icon(
-      onPressed: () async {
-        final uri = Uri.parse(url);
-        if (await canLaunchUrl(uri)) {
-          await launchUrl(uri, mode: LaunchMode.externalApplication);
-        }
-      },
-      icon: const Icon(Icons.open_in_new_rounded, size: 18),
-      label: Text(
-        'Official product page',
-        style: textTheme.labelLarge?.copyWith(fontSize: 13),
-      ),
-      style: OutlinedButton.styleFrom(
-        foregroundColor: AppColors.mint,
-        side: const BorderSide(color: AppColors.mint),
-        padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
       ),
     );
   }

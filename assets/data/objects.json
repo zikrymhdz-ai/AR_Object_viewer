@@ -7,12 +7,10 @@
       "model": "assets/models/HDCR.glb",
       "thumbnail": "assets/thumbnails/HDCR-thumbnails.jpeg",
       "description": "Computed Radiography (CR): digital radiography using a phosphor imaging plate and a laser reader instead of film.",
-      "officialUrl": "https://www.duerr-ndt.com/products/computed-radiography/cr-35-ndt.html",
       "groups": [
         {"id": "basics", "title": "How CR Works"},
         {"id": "equipment", "title": "Equipment"},
-        {"id": "quality", "title": "Quality & QA"},
-        {"id": "manuals", "title": "ISee! Manuals", "color": "#FFFFC36B"}
+        {"id": "quality", "title": "Quality & QA"}
       ],
       "parts": [
         {
@@ -271,6 +269,36 @@
               ["ASTM E2445", "Performance evaluation and long-term stability", "Periodically evaluates system performance."],
               ["ASTM E2446", "Manufacturing characterization", "Evaluates CR system components and imaging performance."]]}
           ]
+        }
+      ],
+      "video": "assets/videos/duck_showcase.mp4",
+      "output": {
+        "type": "fact",
+        "content": "Computed Radiography replaces film with a phosphor imaging plate and a laser reader, enabling digital storage, enhancement and analysis of radiographic images."
+      },
+      "arScale": 1.0,
+      "arYOffset": 0.0
+    },
+    {
+      "id": "isee_workflow",
+      "name": "ISee! Workflow",
+      "category": "Image Analysis",
+      "model": "assets/models/HDCR.glb",
+      "thumbnail": "assets/thumbnails/HDCR-thumbnails.jpeg",
+      "description": "Step-by-step ISee! software procedures: calibration, grey value, and basic spatial resolution (SRB) with SNR.",
+      "parts": [
+        {
+          "id": "overview",
+          "label": "Overview",
+          "icon": "assets/icons/isee_overview.png",
+          "info": {"title": "ISee! Workflow", "description": "Three ISee! procedures: Calibration, Grey Value, and SRB & SNR."},
+          "media": {"title": "ISee! Workflow", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
+          "details": [
+            {"type": "steps", "heading": "ISee! workflow", "items": [
+              "Calibration: use PROFILER and the real length of the duplex wire to calibrate the pixel size before measuring.",
+              "Grey Value: set the statistic window to 20 x 55 and read the grey value at median single line mean.",
+              "SRB & SNR: find the duplet wire number D(n) to get the Basic Spatial Resolution (SRB), then insert it in STATISTIC to get the Normalised SNR."]}
+          ]
         },
         {
           "id": "calibration",
@@ -318,8 +346,10 @@
       "video": "assets/videos/duck_showcase.mp4",
       "output": {
         "type": "fact",
-        "content": "Computed Radiography replaces film with a phosphor imaging plate and a laser reader, enabling digital storage, enhancement and analysis of radiographic images."
-      }
+        "content": "ISee! workflow procedures: Calibration, Grey Value, and SRB & SNR measurement."
+      },
+      "arScale": 1.0,
+      "arYOffset": 0.0
     }
   ]
 }

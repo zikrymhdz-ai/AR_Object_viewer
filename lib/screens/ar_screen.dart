@@ -161,6 +161,10 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
   /// Current debug FOV value (mirrors [ArProjection.fovDegrees]).
   double _debugFov = ArProjection.fovDegrees;
 
+  /// Whether the hidden placement debug overlay is visible. Toggled by a
+  // long-press on the object name in the AR top bar.
+  bool _debugPlacementOverlay = false;
+
   String? _trackingState;
   String? _trackingReason;
   String? _tapNotice;
@@ -792,10 +796,16 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
 
   /// Handles a tap reported by the native AR session.
   ///
-  /// The object is placed wherever the user taps: snap to a tracked plane when
-  /// one is hit, otherwise use a feature point or estimated surface, and when
-  /// nothing was hit at all place it in front of the camera. A flat surface is
-  /// never required.
+  /// The object is placed only on a tracked plane hit. The hit's pose is used
+  // to create an AR anchor at that exact location, and the model node is
+  // attached to that anchor so it stays fixed in the real world as the phone
+  // moves. Feature-point hits and the "nothing was hit" camera-pose fallback
+  // are no longer accepted — without a plane, nothing is placed.
+  //
+  // The old fallback used `sessionManager.getCameraPose()` to place the model
+  // a fixed distance in front of the camera when nothing was hit. Because that
+  // position is not anchored to any real-world surface, the object appeared to
+  // float and drift as AR tracking refined its understanding of the scene.
   Future<void> _onArTap(int sequence, List<ARHitTestResult> hits) async {
     if (!mounted ||
         sequence != _initSequence ||
@@ -814,33 +824,16 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
       return;
     }
 
-    var placement = ArPlacementResolver.resolve(hits);
+    final placement = ArPlacementResolver.resolve(hits);
     if (placement == null) {
-      // Nothing was hit (for example, pointing at a blank wall or the sky).
-      // Ask the session where the camera is and place the object straight
-      // ahead of it instead of ignoring the tap.
-      Matrix4? cameraPose;
-      try {
-        cameraPose = await sessionManager.getCameraPose();
-      } catch (_) {
-        cameraPose = null;
-      }
-      if (!mounted ||
-          sequence != _initSequence ||
-          _phase != _ArPhase.active ||
-          _placing ||
-          _node != null ||
-          _anchor != null) {
-        return;
-      }
-      placement = ArPlacementResolver.resolve(hits, cameraPose: cameraPose);
-      if (placement == null) {
-        _showTapNotice(
-          'AR is still finding its bearings. Hold steady for a moment and '
-          'tap again.',
-        );
-        return;
-      }
+      // No tracked plane was hit. Do not fall back to camera-pose placement:
+      // an unanchored object would float and drift. Ask the user to keep
+      // scanning for a plane instead.
+      _showTapNotice(
+        'No surface detected yet. Move your phone slowly over the floor or a '
+        'table until a plane is found, then tap to place.',
+      );
+      return;
     }
 
     _tapNoticeTimer?.cancel();
@@ -849,7 +842,16 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
       _tapNotice = null;
     });
 
-    final anchor = ARPlaneAnchor(transformation: placement.transform);
+    // Apply arYOffset as a vertical adjustment at placement time. The plane
+    // hit pose gives the surface point; arYOffset lifts or lowers the model
+    // relative to that point.
+    final anchorPosition = placement.position;
+    final anchorTransform = Matrix4.translationValues(
+      anchorPosition.x,
+      anchorPosition.y + widget.object.arYOffset,
+      anchorPosition.z,
+    );
+    final anchor = ARPlaneAnchor(transformation: anchorTransform);
     bool? anchorAdded;
     try {
       anchorAdded = await anchorManager.addAnchor(anchor);
@@ -871,11 +873,13 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
 
     setState(() => _anchor = anchor);
 
+    // Apply arScale as the initial model scale. The on-screen zoom stepper
+    // acts as a multiplier on top of this value.
     final node = ARNode(
       name: 'ar_object_${widget.object.id}_$sequence',
       type: NodeType.localGLB,
       uri: widget.object.model,
-      scale: Vector3.all(1.0),
+      scale: Vector3.all(widget.object.arScale),
     );
 
     bool? nodeAdded;
@@ -900,6 +904,15 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
       _showTapNotice('The model couldn’t be placed. Tap again to try.');
       return;
     }
+
+    // Log placement diagnostics to the console.
+    debugPrint(
+      'AR placement: object=${widget.object.id} scale=${widget.object.arScale} '
+      'yOffset=${widget.object.arYOffset} '
+      'position=(${anchorPosition.x.toStringAsFixed(3)},'
+      '${anchorPosition.y.toStringAsFixed(3)},'
+      '${anchorPosition.z.toStringAsFixed(3)})',
+    );
 
     setState(() {
       _node = node;
@@ -932,7 +945,7 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     if (next == _scaleIndex) {
       return;
     }
-    node.scale = Vector3.all(_scaleSteps[next]);
+    node.scale = Vector3.all(widget.object.arScale * _scaleSteps[next]);
     setState(() => _scaleIndex = next);
   }
 
@@ -1370,6 +1383,127 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     );
   }
 
+  /// Hidden placement debug overlay: shows the current scale, the placed
+  /// anchor position, and the model's bounding-box size (the plugin does not
+  // expose a bounding-box API, so this is reported as unavailable). Toggled
+  // by a long-press on the object name in the AR top bar. The same values are
+  // logged to the console when the overlay appears.
+  Widget _buildDebugPlacementOverlay(BuildContext context) {
+    final anchor = _anchor!;
+    final position = anchor.transformation.getTranslation();
+    final currentScale = widget.object.arScale * _scaleSteps[_scaleIndex];
+
+    // Log diagnostics once when the overlay becomes visible.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      debugPrint(
+        'AR debug: object=${widget.object.id} '
+        'currentScale=$currentScale baseScale=${widget.object.arScale} '
+        'stepIndex=$_scaleIndex stepValue=${_scaleSteps[_scaleIndex]} '
+        'anchorPosition=(${position.x.toStringAsFixed(3)},'
+        '${position.y.toStringAsFixed(3)},'
+        '${position.z.toStringAsFixed(3)}) '
+        'boundingBox=not-exposed-by-plugin '
+        'arYOffset=${widget.object.arYOffset}',
+      );
+    });
+
+    return Positioned(
+      left: 16,
+      right: 16,
+      bottom: 16,
+      child: ArGlassPanel(
+        borderRadius: 16,
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              children: [
+                const Icon(
+                  Icons.build,
+                  color: AppColors.amber,
+                  size: 18,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    'Debug: placement',
+                    style: const TextStyle(
+                      fontFamily: AppTheme.bodyFont,
+                      fontSize: 12,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.text,
+                    ),
+                  ),
+                ),
+                InkWell(
+                  onTap: () {
+                    setState(() => _debugPlacementOverlay = false);
+                  },
+                  child: const Padding(
+                    padding: EdgeInsets.all(6),
+                    child: Icon(
+                      Icons.close_rounded,
+                      color: AppColors.textMuted,
+                      size: 18,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            const SizedBox(height: 12),
+            _DebugRow(label: 'Current scale', value: '${currentScale.toStringAsFixed(3)}x'),
+            _DebugRow(
+              label: 'Base scale (arScale)',
+              value: '${widget.object.arScale.toStringAsFixed(3)}x',
+            ),
+            _DebugRow(
+              label: 'Stepper value',
+              value: '${_scaleSteps[_scaleIndex].toStringAsFixed(3)}x',
+            ),
+            _DebugRow(
+              label: 'Anchor X',
+              value: position.x.toStringAsFixed(3),
+              unit: ' m',
+            ),
+            _DebugRow(
+              label: 'Anchor Y',
+              value: position.y.toStringAsFixed(3),
+              unit: ' m',
+            ),
+            _DebugRow(
+              label: 'Anchor Z',
+              value: position.z.toStringAsFixed(3),
+              unit: ' m',
+            ),
+            _DebugRow(
+              label: 'Y offset (arYOffset)',
+              value: widget.object.arYOffset.toStringAsFixed(3),
+              unit: ' m',
+            ),
+            _DebugRow(
+              label: 'Bounding box',
+              value: 'not exposed by plugin',
+            ),
+            const SizedBox(height: 8),
+            Text(
+              'Long-press the object name to toggle. Values are logged to '
+              'the console. The plugin does not expose a bounding-box API, '
+              'so arTargetSize scaling is not available.',
+              style: const TextStyle(
+                fontFamily: AppTheme.bodyFont,
+                fontSize: 10.5,
+                color: AppColors.textMuted,
+                height: 1.4,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // ---- Build -----------------------------------------------------------------
 
   @override
@@ -1417,6 +1551,8 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
         if (_selectedPart != null && _node != null)
           _buildAnchorIndicator(context),
         if (_debugFovOverlay) _buildDebugFovOverlay(context),
+        if (_debugPlacementOverlay && _node != null)
+          _buildDebugPlacementOverlay(context),
       ],
     );
   }
@@ -1470,13 +1606,21 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
                                   ),
                                 ),
                                 const SizedBox(height: 4),
-                                Text(
-                                  widget.object.name,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: textTheme.titleMedium?.copyWith(
-                                    fontSize: 16,
-                                    height: 1.05,
+                                GestureDetector(
+                                  onLongPress: () {
+                                    setState(() {
+                                      _debugPlacementOverlay =
+                                          !_debugPlacementOverlay;
+                                    });
+                                  },
+                                  child: Text(
+                                    widget.object.name,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: textTheme.titleMedium?.copyWith(
+                                      fontSize: 16,
+                                      height: 1.05,
+                                    ),
                                   ),
                                 ),
                               ],
@@ -1573,14 +1717,14 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     final paused = _trackingPaused;
     final title = _placing
         ? 'Placing ${widget.object.name}…'
-        : (paused ? 'Tracking paused' : 'Tap anywhere to place');
+        : (paused ? 'Tracking paused' : 'Move your phone slowly to scan the floor');
     final subtitle = _placing
         ? 'Hold steady while the model is anchored in place.'
         : (paused
               ? 'Move your phone slowly and point it at a textured area, then '
                     'tap to place.'
-              : 'Tap a table, a wall or open space to place '
-                    '${widget.object.name} — no flat surface needed.');
+              : 'Point the camera at a floor or table until a surface is '
+                    'detected, then tap to place ${widget.object.name}.');
 
     return Column(
       mainAxisSize: MainAxisSize.min,
@@ -1897,6 +2041,65 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
         // Rendered by the live stage.
         return const SizedBox.shrink();
     }
+  }
+}
+
+/// A single row in the placement debug overlay showing a label, value and
+// optional unit.
+class _DebugRow extends StatelessWidget {
+  const _DebugRow({
+    required this.label,
+    required this.value,
+    this.unit,
+  });
+
+  final String label;
+  final String value;
+  final String? unit;
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 2),
+      child: Row(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          SizedBox(
+            width: 110,
+            child: Text(
+              label,
+              style: const TextStyle(
+                fontFamily: AppTheme.bodyFont,
+                fontSize: 11,
+                fontWeight: FontWeight.w600,
+                color: AppColors.textMuted,
+              ),
+            ),
+          ),
+          Text(
+            value,
+            style: const TextStyle(
+              fontFamily: AppTheme.displayFont,
+              fontSize: 12,
+              fontWeight: FontWeight.w700,
+              color: AppColors.text,
+            ),
+          ),
+          if (unit != null) ...[
+            const SizedBox(width: 4),
+            Text(
+              unit!,
+              style: const TextStyle(
+                fontFamily: AppTheme.bodyFont,
+                fontSize: 11,
+                color: AppColors.textFaint,
+              ),
+            ),
+          ],
+        ],
+      ),
+    );
   }
 }
 

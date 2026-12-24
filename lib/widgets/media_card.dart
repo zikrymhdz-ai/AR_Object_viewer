@@ -203,40 +203,43 @@ class _MediaCardState extends State<MediaCard> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(20),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Image.asset(
-                            widget.media.image ?? '',
-                            fit: BoxFit.contain,
-                            errorBuilder: (_, Object error, StackTrace? stackTrace) => Container(
-                              color: AppColors.surfaceHighest,
-                              child: Column(
-                                mainAxisAlignment: MainAxisAlignment.center,
-                                children: [
-                                  const Icon(
-                                    Icons.broken_image_rounded,
-                                    color: AppColors.textFaint,
-                                    size: 32,
-                                  ),
-                                  const SizedBox(height: 8),
-                                  Text(
-                                    'Manual image not available',
-                                    style: const TextStyle(
-                                      fontFamily: AppTheme.bodyFont,
-                                      fontSize: 12,
-                                      color: AppColors.textMuted,
+                  SizedBox(
+                    height: 160,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(20),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Image.asset(
+                              widget.media.image ?? '',
+                              fit: BoxFit.contain,
+                              errorBuilder: (_, Object error, StackTrace? stackTrace) => Container(
+                                color: AppColors.surfaceHighest,
+                                child: Column(
+                                  mainAxisAlignment: MainAxisAlignment.center,
+                                  children: [
+                                    const Icon(
+                                      Icons.broken_image_rounded,
+                                      color: AppColors.textFaint,
+                                      size: 32,
                                     ),
-                                  ),
-                                ],
+                                    const SizedBox(height: 8),
+                                    Text(
+                                      'Manual image not available',
+                                      style: const TextStyle(
+                                        fontFamily: AppTheme.bodyFont,
+                                        fontSize: 12,
+                                        color: AppColors.textMuted,
+                                      ),
+                                    ),
+                                  ],
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),

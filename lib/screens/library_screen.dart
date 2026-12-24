@@ -460,7 +460,7 @@ class _LibraryFooter extends StatelessWidget {
         const SizedBox(width: 10),
         Expanded(
           child: Text(
-            'LOCAL ASSETS  ·  NO ACCOUNT  ·  NO CLOUD',
+            '',
             maxLines: 1,
             overflow: TextOverflow.ellipsis,
             style: Theme.of(context).textTheme.labelSmall?.copyWith(

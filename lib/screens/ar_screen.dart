@@ -1358,24 +1358,49 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
 
     // Media card (shown only if part has media).
     if (hasMedia) {
-      cardWidgets.add(
-        _buildFloatingCard(
-          context: context,
-          child: MediaCard(
-            key: ValueKey(media.title),
+      if (media.type == 'image') {
+        // Plain 2D image floating beside the model, scaled with object scale.
+        final objectScale = widget.object.arScale * _scaleSteps[_scaleIndex];
+        final imageWidth = (cardWidth * objectScale).clamp(60.0, 500.0);
+        cardWidgets.add(
+          _buildFloatingImageCard(
+            context: context,
             media: media,
             visible: isVisible,
-            onPlay: () => _playPartVideo(media),
+            onTap: () => _openImageViewer(context, media.image ?? '', media.title),
+            centerX: sideBySide
+                ? mediaCenterX
+                : (leftRoom >= rightRoom ? infoCenterX : mediaCenterX),
+            centerY: cardCenterY,
+            cardWidth: imageWidth,
+            combinedScale: combinedScale,
+            isVisible: isVisible,
           ),
-          centerX: sideBySide ? mediaCenterX : (leftRoom >= rightRoom ? infoCenterX : mediaCenterX),
-          centerY: cardCenterY,
-          cardWidth: cardWidth,
-          combinedScale: combinedScale,
-          isVisible: isVisible,
-          side: sideBySide ? CardSide.right : (leftRoom >= rightRoom ? CardSide.left : CardSide.right),
-          stackIndex: 1,
-        ),
-      );
+        );
+      } else {
+        cardWidgets.add(
+          _buildFloatingCard(
+            context: context,
+            child: MediaCard(
+              key: ValueKey(media.title),
+              media: media,
+              visible: isVisible,
+              onPlay: () => _playPartVideo(media),
+            ),
+            centerX: sideBySide
+                ? mediaCenterX
+                : (leftRoom >= rightRoom ? infoCenterX : mediaCenterX),
+            centerY: cardCenterY,
+            cardWidth: cardWidth,
+            combinedScale: combinedScale,
+            isVisible: isVisible,
+            side: sideBySide
+                ? CardSide.right
+                : (leftRoom >= rightRoom ? CardSide.left : CardSide.right),
+            stackIndex: 1,
+          ),
+        );
+      }
     }
 
     return Stack(
@@ -1426,6 +1451,84 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
           ),
         ),
       ),
+    );
+  }
+
+  /// A plain 2D image floating beside the placed 3D model, scaled with the
+  /// object's current scale. Used for image-type media parts
+  /// (calibration, grey_value, srbsnr). No glass card styling — just the
+  /// raw image asset.
+  Widget _buildFloatingImageCard({
+    required BuildContext context,
+    required ARObjectPartMedia media,
+    required bool visible,
+    required VoidCallback onTap,
+    required double centerX,
+    required double centerY,
+    required double cardWidth,
+    required double combinedScale,
+    required bool isVisible,
+  }) {
+    final size = MediaQuery.sizeOf(context);
+    final halfWidth = cardWidth / 2;
+
+    // Compute left position, clamped so the image never leaves the screen.
+    var left = centerX - halfWidth;
+    left = left.clamp(8.0, size.width - halfWidth - 8.0);
+
+    // Compute top position, centered vertically on the model.
+    var top = centerY - cardWidth / 2;
+    final topBarHeight = 60.0;
+    final bottomBarHeight = 90.0;
+    top = top.clamp(topBarHeight + 8.0, size.height - bottomBarHeight - 8.0 - cardWidth);
+
+    return Positioned(
+      left: left,
+      top: top,
+      child: IgnorePointer(
+        ignoring: !isVisible,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
+          opacity: isVisible ? 1.0 : 0.0,
+          child: AnimatedScale(
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+            scale: combinedScale.clamp(0.5, 1.5),
+            child: GestureDetector(
+              onTap: onTap,
+              child: Image.asset(
+                media.image ?? '',
+                width: cardWidth,
+                height: cardWidth,
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => Container(
+                  width: cardWidth,
+                  height: cardWidth,
+                  color: AppColors.surfaceHighest,
+                  child: const Icon(
+                    Icons.broken_image_rounded,
+                    color: AppColors.textFaint,
+                    size: 32,
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Opens a full-screen pinch-to-zoom viewer for a manual image.
+  void _openImageViewer(BuildContext context, String imagePath, String title) {
+    if (imagePath.isEmpty) {
+      return;
+    }
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.90),
+      builder: (_) => _ImageViewerDialog(image: imagePath, title: title),
     );
   }
 
@@ -2297,6 +2400,93 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
   }
 }
 
+/// Full-screen pinch-to-zoom viewer for a manual image.
+///
+/// Uses [InteractiveViewer] for pan / zoom / double-tap-to-zoom. A close
+/// button dismisses the dialog; the part title is shown in the header.
+/// Full-screen pinch-to-zoom viewer for a manual image.
+///
+/// Uses [InteractiveViewer] for pan / zoom / double-tap-to-zoom. A close
+/// button dismisses the dialog; the part title is shown in the header.
+class _ImageViewerDialog extends StatelessWidget {
+  const _ImageViewerDialog({
+    required this.image,
+    required this.title,
+  });
+
+  /// Flutter asset path of the image to display.
+  final String image;
+
+  /// Title shown in the viewer header.
+  final String title;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(16),
+      child: Container(
+        decoration: BoxDecoration(
+          color: AppColors.surfaceHighest,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: Colors.white.withValues(alpha: 0.12),
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      title,
+                      maxLines: 1,
+                      overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(
+                        fontFamily: AppTheme.displayFont,
+                        fontSize: 16,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.text,
+                        height: 1.2,
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: () => Navigator.of(context).maybePop(),
+                    child: const Padding(
+                      padding: EdgeInsets.all(8),
+                      child: Icon(
+                        Icons.close_rounded,
+                        color: AppColors.text,
+                        size: 20,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+            Expanded(
+              child: InteractiveViewer(
+                panEnabled: true,
+                scaleEnabled: true,
+                minScale: 0.5,
+                maxScale: 4.0,
+                child: Center(
+                  child: Image.asset(image, fit: BoxFit.contain),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A single row in the placement debug overlay showing a label, value and
 // optional unit.
 class _DebugRow extends StatelessWidget {
@@ -2356,8 +2546,6 @@ class _DebugRow extends StatelessWidget {
   }
 }
 
-// ---- Small presentational pieces ---------------------------------------------
-
 /// A single group pill in the part selector bar.
 ///
 /// Shows the group title with optional accent color. When selected, it has
@@ -2378,10 +2566,10 @@ class _GroupPill extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final fill = isSelected
-        ? (color != null ? Color(int.parse('0xFF${color!.replaceFirst('#', '')}')).withValues(alpha: 0.18) : AppColors.mint.withValues(alpha: 0.18))
+        ? (color != null ? Color(int.parse('0xFF')).withValues(alpha: 0.18) : AppColors.mint.withValues(alpha: 0.18))
         : Colors.white.withValues(alpha: 0.05);
     final ring = isSelected
-        ? (color != null ? Color(int.parse('0xFF${color!.replaceFirst('#', '')}')) : AppColors.mint)
+        ? (color != null ? Color(int.parse('0xFF')) : AppColors.mint)
         : Colors.white.withValues(alpha: 0.08);
     final textColor = isSelected
         ? const Color(0xFF04231F)
@@ -2553,7 +2741,7 @@ class _ScaleStepper extends StatelessWidget {
           ),
           Semantics(
             liveRegion: true,
-            label: 'Object size $label',
+            label: 'Object size ',
             excludeSemantics: true,
             child: SizedBox(
               width: 68,
@@ -2952,7 +3140,7 @@ class _PartVideoDialogState extends State<_PartVideoDialog> {
 
 /// A single circular button in the AR part selector bar.
 ///
-/// Mirrors [`PartSelectorBar._PartButton`] but lives here so `ar_screen.dart`
+/// Mirrors [PartSelectorBar._PartButton] but lives here so r_screen.dart
 /// is self-contained. The selected button carries a mint fill and ring;
 /// unselected buttons are subtler.
 class _PartButton extends StatelessWidget {
@@ -2985,7 +3173,7 @@ class _PartButton extends StatelessWidget {
 
     return Semantics(
       button: true,
-      label: '${isSelected ? 'Selected' : 'Select'} $label',
+      label: '$label ${isSelected ? 'selected' : 'not selected'}',
       child: Tooltip(
         message: label,
         child: GestureDetector(
@@ -3038,6 +3226,7 @@ class _PartButton extends StatelessWidget {
     );
   }
 }
+
 
 /// A larger, accent-colored START button for the part selector bar.
 ///

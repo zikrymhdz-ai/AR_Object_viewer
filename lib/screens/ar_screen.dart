@@ -32,13 +32,10 @@ import '../utils/ar_projection.dart';
 import '../widgets/app_status_view.dart';
 import '../widgets/ar_glass_panel.dart';
 import '../widgets/ar_tool_button.dart';
-import '../widgets/bottom_sheet_shell.dart';
 import '../widgets/circle_icon_button.dart';
 import '../widgets/floating_info_card.dart';
 import '../widgets/media_card.dart';
-import '../widgets/object_info_sheet.dart';
-import '../widgets/object_output_sheet.dart';
-import '../widgets/object_video_sheet.dart';
+
 import 'part_detail_screen.dart';
 import '../widgets/scan_reticle.dart';
 
@@ -592,6 +589,19 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     }
   }
 
+  /// Selects the first part of the object (first part of the first group if
+  /// the object has groups). Used by the START button when no part is selected.
+  void _selectFirstPart() {
+    if (!mounted) {
+      return;
+    }
+    final parts = widget.object.parts;
+    if (parts.isEmpty) {
+      return;
+    }
+    setState(() => _selectedPart = parts.first);
+  }
+
   /// Plays the part's video clip in a dialog.
   void _playPartVideo(ARObjectPartMedia media) {
     _disposeVideoController();
@@ -987,24 +997,6 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     Navigator.of(context).maybePop();
   }
 
-  void _openInfo() {
-    showAppBottomSheet<void>(context, (_) => ObjectInfoSheet(object: widget.object));
-  }
-
-  void _openVideo() {
-    showAppBottomSheet<void>(
-      context,
-      (_) => ObjectVideoSheet(object: widget.object),
-    );
-  }
-
-  void _openOutput() {
-    showAppBottomSheet<void>(
-      context,
-      (_) => ObjectOutputSheet(object: widget.object),
-    );
-  }
-
   void _openPartDetail(ARObjectPart part) {
     final partIndex = widget.object.parts.indexOf(part);
     if (partIndex == -1) {
@@ -1142,11 +1134,15 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
               scrollDirection: Axis.horizontal,
               children: [
                 // ---- START / overview button ----
-                _PartButton(
-                  icon: Icons.home_rounded,
-                  label: 'START',
+                _StartButton(
                   isSelected: _selectedPart == null,
-                  onTap: () => _selectPart(null),
+                  onTap: () {
+                    if (_selectedPart == null) {
+                      _selectFirstPart();
+                    } else {
+                      _selectPart(null);
+                    }
+                  },
                 ),
                 const SizedBox(width: 12),
                 // ---- One button per visible part ----
@@ -1828,24 +1824,6 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
               child: Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  ArToolButton(
-                    icon: Icons.info_outline_rounded,
-                    label: 'Info',
-                    accentColor: AppColors.mint,
-                    onPressed: _openInfo,
-                  ),
-                  ArToolButton(
-                    icon: Icons.play_circle_outline_rounded,
-                    label: 'Video',
-                    accentColor: AppColors.mint,
-                    onPressed: _openVideo,
-                  ),
-                  ArToolButton(
-                    icon: Icons.output_rounded,
-                    label: 'Output',
-                    accentColor: AppColors.amber,
-                    onPressed: _openOutput,
-                  ),
                   ArToolButton(
                     icon: Icons.restart_alt_rounded,
                     label: 'Reset',
@@ -2774,6 +2752,92 @@ class _PartButton extends StatelessWidget {
                     fontSize: 9.5,
                     fontWeight: FontWeight.w700,
                     letterSpacing: 0.15,
+                    color: labelColor,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A larger, accent-colored START button for the part selector bar.
+///
+/// Visually distinct from the part buttons: slightly bigger (64x64), coral
+/// accent ring/fill, and a bold label. Tapping it when no part is selected
+/// selects the first part of the object; tapping it when a part is selected
+/// deselects that part.
+class _StartButton extends StatelessWidget {
+  const _StartButton({
+    required this.isSelected,
+    required this.onTap,
+  });
+
+  final bool isSelected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final fill = isSelected
+        ? AppColors.coral.withValues(alpha: 0.22)
+        : Colors.white.withValues(alpha: 0.05);
+    final ring = isSelected
+        ? AppColors.coral
+        : Colors.white.withValues(alpha: 0.08);
+    final iconColor = isSelected
+        ? const Color(0xFF04231F)
+        : Colors.white.withValues(alpha: 0.75);
+    final labelColor = isSelected
+        ? AppColors.coral
+        : AppColors.textMuted;
+
+    return Semantics(
+      button: true,
+      label: '${isSelected ? 'Selected' : 'Select'} START',
+      child: Tooltip(
+        message: 'START',
+        child: GestureDetector(
+          onTap: onTap,
+          child: AnimatedContainer(
+            duration: const Duration(milliseconds: 200),
+            curve: Curves.easeOutCubic,
+            width: 64,
+            height: 64,
+            decoration: BoxDecoration(
+              color: fill,
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: ring,
+                width: isSelected ? 3 : 1,
+              ),
+              boxShadow: isSelected
+                  ? [
+                      BoxShadow(
+                        color: AppColors.coral.withValues(alpha: 0.3),
+                        blurRadius: 16,
+                        offset: const Offset(0, 6),
+                      ),
+                    ]
+                  : null,
+            ),
+            child: Column(
+              mainAxisAlignment: MainAxisAlignment.center,
+              children: [
+                Icon(Icons.home_rounded, size: 22, color: iconColor),
+                const SizedBox(height: 4),
+                Text(
+                  'START',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  softWrap: false,
+                  style: TextStyle(
+                    fontFamily: AppTheme.bodyFont,
+                    fontSize: 10,
+                    fontWeight: FontWeight.w800,
+                    letterSpacing: 0.6,
                     color: labelColor,
                   ),
                 ),

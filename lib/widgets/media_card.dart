@@ -7,8 +7,8 @@ import 'package:video_player/video_player.dart';
 import '../models/ar_object.dart';
 import '../theme/app_theme.dart';
 
-/// A semi-transparent glass card that floats beside the placed AR model
-/// next to the info card.
+/// A compact semi-transparent glass card that floats beside the placed AR
+/// model next to the info card.
 ///
 /// Shows the selected part's media. When [media.loopInline] is true, the
 /// video plays inline (muted, looping, auto-started) inside the card. When
@@ -17,9 +17,8 @@ import '../theme/app_theme.dart';
 /// opens a tap-to-play dialog. Animates in with a fade + scale when it
 /// appears and animates out when dismissed.
 ///
-/// Positioned by `ar_screen.dart` using the approximate 3D→2D projection
-/// from `lib/utils/ar_projection.dart`. When the projection is invalid the
-/// card falls back to a fixed left-side position.
+/// Positioned by `ar_screen.dart` using projected screen coordinates. The
+/// card is compact (150-170 px wide) so it never covers the 3D model.
 class MediaCard extends StatefulWidget {
   const MediaCard({
     super.key,
@@ -37,6 +36,9 @@ class MediaCard extends StatefulWidget {
   /// Called when the user taps the card to play the video (non-inline mode)
   /// or to open the image viewer (image mode).
   final VoidCallback onPlay;
+
+  /// Card width in logical pixels (clamped to 150-170).
+  static const double cardWidth = 160.0;
 
   @override
   State<MediaCard> createState() => _MediaCardState();
@@ -128,10 +130,10 @@ class _MediaCardState extends State<MediaCard> {
         child: IgnorePointer(
           ignoring: !widget.visible,
           child: Container(
-            width: 320,
+            width: MediaCard.cardWidth,
             decoration: BoxDecoration(
-              color: AppColors.surfaceHigh.withValues(alpha: 0.68),
-              borderRadius: BorderRadius.circular(28),
+              color: AppColors.surfaceHigh.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(20),
               border: Border.all(
                 color: Colors.white.withValues(alpha: 0.14),
                 width: 1,
@@ -139,26 +141,26 @@ class _MediaCardState extends State<MediaCard> {
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.55),
-                  blurRadius: 32,
-                  offset: const Offset(0, 16),
+                  blurRadius: 24,
+                  offset: const Offset(0, 12),
                 ),
                 BoxShadow(
-                  color: AppColors.mint.withValues(alpha: 0.08),
-                  blurRadius: 24,
-                  offset: const Offset(0, -8),
+                  color: AppColors.mint.withValues(alpha: 0.06),
+                  blurRadius: 16,
+                  offset: const Offset(0, -6),
                 ),
               ],
             ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: () => _openImageViewer(context),
-              borderRadius: BorderRadius.circular(28),
+              borderRadius: BorderRadius.circular(20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+                    padding: const EdgeInsets.fromLTRB(14, 14, 12, 10),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -177,7 +179,7 @@ class _MediaCardState extends State<MediaCard> {
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontFamily: AppTheme.displayFont,
-                                  fontSize: 15.5,
+                                  fontSize: 15,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.text,
                                   height: 1.12,
@@ -189,7 +191,7 @@ class _MediaCardState extends State<MediaCard> {
                         ),
                         const SizedBox(height: 6),
                         Text(
-                          'Manual · tap to open',
+                          widget.media.label ?? 'Manual · tap to open',
                           style: const TextStyle(
                             fontFamily: AppTheme.bodyFont,
                             fontSize: 11,
@@ -204,11 +206,11 @@ class _MediaCardState extends State<MediaCard> {
                   ),
                   const SizedBox(height: 10),
                   SizedBox(
-                    height: 160,
+                    height: 130,
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
                       child: ClipRRect(
-                        borderRadius: BorderRadius.circular(20),
+                        borderRadius: BorderRadius.circular(16),
                         child: Stack(
                           fit: StackFit.expand,
                           children: [
@@ -243,21 +245,7 @@ class _MediaCardState extends State<MediaCard> {
                       ),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 20),
-                    child: Text(
-                      widget.media.label ?? 'Manual · tap to open',
-                      style: const TextStyle(
-                        fontFamily: AppTheme.bodyFont,
-                        fontSize: 11,
-                        fontWeight: FontWeight.w600,
-                        color: AppColors.mint,
-                        letterSpacing: 0.3,
-                        height: 1.3,
-                      ),
-                    ),
-                  ),
+                  const SizedBox(height: 16),
                 ],
               ),
             ),
@@ -281,10 +269,10 @@ class _MediaCardState extends State<MediaCard> {
         child: IgnorePointer(
           ignoring: !widget.visible,
           child: Container(
-            width: 320,
+            width: MediaCard.cardWidth,
             decoration: BoxDecoration(
-              color: AppColors.surfaceHigh.withValues(alpha: 0.68),
-              borderRadius: BorderRadius.circular(28),
+              color: AppColors.surfaceHigh.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(20),
               border: Border.all(
                 color: Colors.white.withValues(alpha: 0.14),
                 width: 1,
@@ -292,26 +280,26 @@ class _MediaCardState extends State<MediaCard> {
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.55),
-                  blurRadius: 32,
-                  offset: const Offset(0, 16),
+                  blurRadius: 24,
+                  offset: const Offset(0, 12),
                 ),
                 BoxShadow(
-                  color: AppColors.mint.withValues(alpha: 0.08),
-                  blurRadius: 24,
-                  offset: const Offset(0, -8),
+                  color: AppColors.mint.withValues(alpha: 0.06),
+                  blurRadius: 16,
+                  offset: const Offset(0, -6),
                 ),
               ],
             ),
             clipBehavior: Clip.antiAlias,
             child: InkWell(
               onTap: widget.onPlay,
-              borderRadius: BorderRadius.circular(28),
+              borderRadius: BorderRadius.circular(20),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+                    padding: const EdgeInsets.fromLTRB(14, 14, 12, 10),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -330,7 +318,7 @@ class _MediaCardState extends State<MediaCard> {
                                 overflow: TextOverflow.ellipsis,
                                 style: const TextStyle(
                                   fontFamily: AppTheme.displayFont,
-                                  fontSize: 15.5,
+                                  fontSize: 15,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.text,
                                   height: 1.12,
@@ -356,49 +344,52 @@ class _MediaCardState extends State<MediaCard> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                    child: ClipRRect(
-                      borderRadius: BorderRadius.circular(20),
-                      child: Stack(
-                        fit: StackFit.expand,
-                        children: [
-                          Image.asset(
-                            widget.media.thumbnail ?? '',
-                            fit: BoxFit.cover,
-                            errorBuilder: (_, _, _) => Container(
-                              color: AppColors.surfaceHighest,
-                              child: const Icon(
-                                Icons.videocam_off_rounded,
-                                color: AppColors.textFaint,
-                                size: 32,
-                              ),
-                            ),
-                          ),
-                          Center(
-                            child: Container(
-                              width: 60,
-                              height: 60,
-                              decoration: BoxDecoration(
-                                color: Colors.black.withValues(alpha: 0.5),
-                                shape: BoxShape.circle,
-                                border: Border.all(
-                                  color: Colors.white.withValues(alpha: 0.2),
-                                  width: 1,
+                  SizedBox(
+                    height: 130,
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(16),
+                        child: Stack(
+                          fit: StackFit.expand,
+                          children: [
+                            Image.asset(
+                              widget.media.thumbnail ?? '',
+                              fit: BoxFit.cover,
+                              errorBuilder: (_, _, _) => Container(
+                                color: AppColors.surfaceHighest,
+                                child: const Icon(
+                                  Icons.videocam_off_rounded,
+                                  color: AppColors.textFaint,
+                                  size: 32,
                                 ),
                               ),
-                              child: const Icon(
-                                Icons.play_arrow_rounded,
-                                color: Colors.white,
-                                size: 30,
+                            ),
+                            Center(
+                              child: Container(
+                                width: 54,
+                                height: 54,
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.5),
+                                  shape: BoxShape.circle,
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.2),
+                                    width: 1,
+                                  ),
+                                ),
+                                child: const Icon(
+                                  Icons.play_arrow_rounded,
+                                  color: Colors.white,
+                                  size: 30,
+                                ),
                               ),
                             ),
-                          ),
-                        ],
+                          ],
+                        ),
                       ),
                     ),
                   ),
-                  const SizedBox(height: 20),
+                  const SizedBox(height: 16),
                 ],
               ),
             ),
@@ -422,10 +413,10 @@ class _MediaCardState extends State<MediaCard> {
         child: IgnorePointer(
           ignoring: !widget.visible,
           child: Container(
-            width: 320,
+            width: MediaCard.cardWidth,
             decoration: BoxDecoration(
-              color: AppColors.surfaceHigh.withValues(alpha: 0.68),
-              borderRadius: BorderRadius.circular(28),
+              color: AppColors.surfaceHigh.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(20),
               border: Border.all(
                 color: Colors.white.withValues(alpha: 0.14),
                 width: 1,
@@ -433,13 +424,13 @@ class _MediaCardState extends State<MediaCard> {
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.55),
-                  blurRadius: 32,
-                  offset: const Offset(0, 16),
+                  blurRadius: 24,
+                  offset: const Offset(0, 12),
                 ),
                 BoxShadow(
-                  color: AppColors.mint.withValues(alpha: 0.08),
-                  blurRadius: 24,
-                  offset: const Offset(0, -8),
+                  color: AppColors.mint.withValues(alpha: 0.06),
+                  blurRadius: 16,
+                  offset: const Offset(0, -6),
                 ),
               ],
             ),
@@ -449,7 +440,7 @@ class _MediaCardState extends State<MediaCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 20, 10),
+                  padding: const EdgeInsets.fromLTRB(14, 14, 12, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -468,7 +459,7 @@ class _MediaCardState extends State<MediaCard> {
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontFamily: AppTheme.displayFont,
-                                fontSize: 15.5,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.text,
                                 height: 1.12,
@@ -494,14 +485,17 @@ class _MediaCardState extends State<MediaCard> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(20),
-                    child: _buildVideoPlayer(),
+                SizedBox(
+                  height: 130,
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+                    child: ClipRRect(
+                      borderRadius: BorderRadius.circular(16),
+                      child: _buildVideoPlayer(),
+                    ),
                   ),
                 ),
-                const SizedBox(height: 20),
+                const SizedBox(height: 16),
               ],
             ),
           ),
@@ -514,7 +508,7 @@ class _MediaCardState extends State<MediaCard> {
     if (_error != null) {
       return Container(
         width: double.infinity,
-        height: 170,
+        height: 130,
         color: AppColors.surfaceHighest,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -541,7 +535,7 @@ class _MediaCardState extends State<MediaCard> {
     if (!_ready || _controller == null) {
       return Container(
         width: double.infinity,
-        height: 170,
+        height: 130,
         color: AppColors.surfaceHighest,
         child: const Center(
           child: SizedBox(

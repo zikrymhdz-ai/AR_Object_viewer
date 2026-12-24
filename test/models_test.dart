@@ -362,7 +362,7 @@ void main() {
             'media': <String, dynamic>{
               'type': 'image',
               'title': 'Calibration manual',
-              'image': 'assets/images/cr35ndt_calibration_steps.png',
+              'image': 'assets/images/calibration.jpeg',
               'label': 'Manual · tap to open',
             },
           },
@@ -375,7 +375,7 @@ void main() {
       expect(media, isNotNull);
       expect(media!.type, 'image');
       expect(media.title, 'Calibration manual');
-      expect(media.image, 'assets/images/cr35ndt_calibration_steps.png');
+      expect(media.image, 'assets/images/calibration.jpeg');
       expect(media.label, 'Manual · tap to open');
       expect(media.video, isNull);
       expect(media.thumbnail, isNull);
@@ -463,7 +463,7 @@ void main() {
             'media': <String, dynamic>{
               'type': 'image',
               'title': 'Calibration manual',
-              'image': 'assets/images/cr35ndt_calibration_steps.png',
+              'image': 'assets/images/calibration.jpeg',
               'label': 'Manual · tap to open',
             },
           },
@@ -479,7 +479,7 @@ void main() {
             'media': <String, dynamic>{
               'type': 'image',
               'title': 'Grey Value manual',
-              'image': 'assets/images/cr35ndt_grey_value_steps.png',
+              'image': 'assets/images/grayscale.jpeg',
               'label': 'Manual · tap to open',
             },
           },
@@ -495,7 +495,7 @@ void main() {
             'media': <String, dynamic>{
               'type': 'image',
               'title': 'SRB & SNR manual',
-              'image': 'assets/images/cr35ndt_srb_steps.png',
+              'image': 'assets/images/srbsnr.jpeg',
               'label': 'Manual · tap to open',
             },
           },
@@ -528,7 +528,7 @@ void main() {
       expect(cal.id, 'calibration');
       expect(cal.media, isNotNull);
       expect(cal.media!.type, 'image');
-      expect(cal.media!.image, 'assets/images/cr35ndt_calibration_steps.png');
+      expect(cal.media!.image, 'assets/images/calibration.jpeg');
     });
 
     test('durr_cr35ndt no longer has officialUrl, manuals group, or moved parts', () {

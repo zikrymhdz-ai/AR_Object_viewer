@@ -114,6 +114,68 @@ class IosARView: NSObject, FlutterPlatformView, ARSCNViewDelegate, UIGestureReco
                     result(FlutterError())
                 }
                 break
+            case "worldToScreen":
+                guard let frame = sceneView.session.currentFrame,
+                      let arguments = arguments as? [String: Any],
+                      let x = arguments["x"] as? Double,
+                      let y = arguments["y"] as? Double,
+                      let z = arguments["z"] as? Double else {
+                    result(["visible": false])
+                    break
+                }
+                let camera = frame.camera
+                let cameraTransform = camera.transform // camera→world (column-major)
+                guard let viewMatrix = simd_inverse(cameraTransform) else {
+                    result(["visible": false])
+                    break
+                }
+
+                // Build projection matrix from camera intrinsics
+                let intrinsics = camera.imageIntrinsics
+                guard let pointOfView = sceneView.pointOfView else {
+                    result(["visible": false])
+                    break
+                }
+                let projectionMatrix = pointOfView.projectionMatrix
+                let size = sceneView.bounds.size
+
+                // World → camera space
+                let worldPoint = simd_float4(x: Float(x), y: Float(y), z: Float(z), w: 1.0)
+                let cameraSpace = viewMatrix * worldPoint
+
+                // Camera → clip space
+                let clipSpace = projectionMatrix * cameraSpace
+
+                guard clipSpace.w != 0 else {
+                    result(["visible": false])
+                    break
+                }
+
+                let ndcX = clipSpace.x / clipSpace.w
+                let ndcY = clipSpace.y / clipSpace.w
+                let ndcZ = clipSpace.z / clipSpace.w
+
+                // In ARKit camera space, Z points backward; points in front have negative Z.
+                let depth = -cameraSpace.z
+                if depth <= 0.001 {
+                    result(["visible": false, "depth": depth])
+                    break
+                }
+
+                let screenX = (CGFloat(ndcX) + 1.0) / 2.0 * size.width
+                let screenY = (1.0 - CGFloat(ndcY)) / 2.0 * size.height
+
+                let visible = ndcX >= -1.0 && ndcX <= 1.0 &&
+                    ndcY >= -1.0 && ndcY <= 1.0 &&
+                    depth > 0.001
+
+                result([
+                    "x": Double(screenX),
+                    "y": Double(screenY),
+                    "depth": Double(depth),
+                    "visible": visible
+                ])
+                break
             case "snapshot":
                 // call the SCNView Snapshot method and return the Image
                 let snapshotImage = sceneView.snapshot()

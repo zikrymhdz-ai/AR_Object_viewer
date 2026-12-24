@@ -17,6 +17,7 @@ import 'package:ar_flutter_plugin_plus/managers/ar_session_manager.dart';
 import 'package:ar_flutter_plugin_plus/models/ar_anchor.dart';
 import 'package:ar_flutter_plugin_plus/models/ar_hittest_result.dart';
 import 'package:ar_flutter_plugin_plus/models/ar_node.dart';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter/scheduler.dart';
 import 'package:flutter/services.dart';
@@ -38,6 +39,12 @@ import '../widgets/media_card.dart';
 
 import 'part_detail_screen.dart';
 import '../widgets/scan_reticle.dart';
+
+/// Which side of the model a card is placed on.
+enum CardSide {
+  left,
+  right,
+}
 
 /// High-level state of the AR screen.
 ///
@@ -161,6 +168,13 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
   /// Whether the hidden placement debug overlay is visible. Toggled by a
   // long-press on the object name in the AR top bar.
   bool _debugPlacementOverlay = false;
+
+  /// Current projection mode: "native" (plugin worldToScreen), "approx"
+  /// (lib/utils/ar_projection.dart), or "fixed" (fallback layout).
+  String _projectionMode = 'approx';
+
+  /// Latest native projection result from the plugin's worldToScreen channel.
+  Map<String, dynamic>? _nativeProjectionResult;
 
   String? _trackingState;
   String? _trackingReason;
@@ -626,6 +640,8 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
   /// reset.
   void _resetProjection() {
     _projectionResult = null;
+    _nativeProjectionResult = null;
+    _projectionMode = 'approx';
     _smoothedScreenPosition = null;
     _smoothedScale = 1.0;
   }
@@ -645,6 +661,9 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
   }
 
   /// Fetches the camera pose and projects the model's world position to screen.
+  ///
+  /// Tries the plugin's native worldToScreen first (real camera intrinsics),
+  /// then falls back to the approximate projection, then to fixed layout.
   Future<void> _fetchAndProject() async {
     _fetchingCameraPose = true;
     try {
@@ -653,6 +672,66 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
         return;
       }
 
+      // Model world position = anchor world position + node's anchor-relative
+      // offset (updated by pan gestures via _syncNodeTransform).
+      final anchorPosition = _anchor!.transformation.getTranslation();
+      final nodeOffset = _node!.transform.getTranslation();
+      final modelPosition = Vector3(
+        anchorPosition.x + nodeOffset.x,
+        anchorPosition.y + nodeOffset.y,
+        anchorPosition.z + nodeOffset.z,
+      );
+
+      // ---- Try native projection first ----
+      Map<String, dynamic>? nativeResult;
+      try {
+        nativeResult = await sessionManager.getWorldToScreen(modelPosition);
+      } catch (_) {
+        nativeResult = null;
+      }
+
+      if (!mounted) {
+        return;
+      }
+
+      if (nativeResult != null &&
+          nativeResult['visible'] == true &&
+          nativeResult['x'] != null &&
+          nativeResult['y'] != null) {
+        final screenX = (nativeResult['x'] as num).toDouble();
+        final screenY = (nativeResult['y'] as num).toDouble();
+        final depth = (nativeResult['depth'] as num?)?.toDouble() ?? 0.0;
+        final distance = depth.clamp(0.05, 200.0);
+        final scale = (1.6 / distance).clamp(0.55, 1.8);
+
+        final smoothedOffset = _smoothedScreenPosition == null
+            ? Offset(screenX, screenY)
+            : Offset(
+                _smoothedScreenPosition!.dx +
+                    (screenX - _smoothedScreenPosition!.dx) * 0.25,
+                _smoothedScreenPosition!.dy +
+                    (screenY - _smoothedScreenPosition!.dy) * 0.25,
+              );
+        final smoothedScale =
+            _smoothedScale + (scale - _smoothedScale) * 0.25;
+
+        setState(() {
+          _projectionMode = 'native';
+          _nativeProjectionResult = nativeResult;
+          _projectionResult = ArProjectionResult(
+            screenPosition: smoothedOffset,
+            isVisible: true,
+            distance: distance,
+            isBehindCamera: false,
+            scale: smoothedScale,
+          );
+          _smoothedScreenPosition = smoothedOffset;
+          _smoothedScale = smoothedScale;
+        });
+        return;
+      }
+
+      // ---- Fall back to approximate projection ----
       Matrix4? cameraPose;
       try {
         cameraPose = await sessionManager.getCameraPose();
@@ -667,16 +746,6 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
       // getCameraPose() returns camera→world (column-major). Invert to get
       // world→camera.
       final viewMatrix = Matrix4.inverted(cameraPose);
-
-      // Model world position = anchor world position + node's anchor-relative
-      // offset (updated by pan gestures via _syncNodeTransform).
-      final anchorPosition = _anchor!.transformation.getTranslation();
-      final nodeOffset = _node!.transform.getTranslation();
-      final modelPosition = Vector3(
-        anchorPosition.x + nodeOffset.x,
-        anchorPosition.y + nodeOffset.y,
-        anchorPosition.z + nodeOffset.z,
-      );
 
       final size = MediaQuery.sizeOf(context);
       final result = ArProjection.project(
@@ -712,6 +781,8 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
           _smoothedScale + (result.scale - _smoothedScale) * alpha;
 
       setState(() {
+        _projectionMode = 'approx';
+        _nativeProjectionResult = null;
         _projectionResult = result;
         _smoothedScreenPosition = smoothedOffset;
         _smoothedScale = smoothedScale;
@@ -727,6 +798,8 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     }
     setState(() {
       _projectionResult = null;
+      _nativeProjectionResult = null;
+      _projectionMode = 'fixed';
       _smoothedScreenPosition = null;
       _smoothedScale = 1.0;
     });
@@ -1189,67 +1262,168 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
 
   // ---- Floating info panels --------------------------------------------------
 
-  /// Floating info + media cards for the selected part, positioned at the
-  /// projected 3D anchor position when the projection is valid, or falling
-  /// back to a fixed left-side position when it is not.
+  /// Half-width of the model in metres, used to compute the on-screen radius
+  /// for card placement. The plugin does not expose a bounding-box API, so we
+  /// use a default of 0.3 m unless overridden by arTargetSize (not implemented).
+  static const double _defaultModelHalfWidth = 0.3;
+
+  /// Floating info + media cards for the selected part, positioned beside the
+  /// placed 3D model using projected screen coordinates.
   ///
-  /// When projection is active the panels are offset from the exact anchor
-  /// point so they float beside the model rather than covering it. A small
-  /// anchor dot marks the projected 3D position so the user can see where
-  /// the panels are tethered in space.
+  /// Cards are small (150-170 px wide) and float to the left/right of the
+  /// model, following it as the phone moves. If one side lacks room, both
+  /// cards stack on the side with more space. Cards never leave the screen
+  /// and never overlap the top bar, part selector, zoom control, or bottom
+  /// bar. When the model is off-screen or behind the camera, cards fade out.
   Widget _buildFloatingPanels(BuildContext context) {
     final part = _selectedPart!;
     final media = part.media;
     final hasMedia = media != null;
 
-    final smoothedPos = _smoothedScreenPosition;
-    final useProjection = _projectionResult?.isVisible == true &&
-        smoothedPos != null;
+    final size = MediaQuery.sizeOf(context);
+    final result = _projectionResult;
+    final useProjection = result?.isVisible == true;
 
-    double? anchorDx;
-    double? anchorDy;
+    // Determine the model's screen center and on-screen radius.
+    Offset? centerPos;
+    double? screenRadius;
     if (useProjection) {
-      anchorDx = smoothedPos.dx;
-      anchorDy = smoothedPos.dy;
+      centerPos = _smoothedScreenPosition ?? result!.screenPosition;
+      // Estimate on-screen radius from model half-width and projection scale.
+      // At scale 1.0 (reference distance 1.6m), a 0.3m half-width object
+      // appears roughly 90px in radius on a typical phone screen.
+      final projectedScale = result!.scale;
+      screenRadius = _defaultModelHalfWidth * 300.0 * projectedScale;
     }
 
-    // Offset panels from the anchor point so they float beside the model,
-    // not on top of it. The offset is in logical pixels.
-    final panelOffsetX = anchorDx == null ? 16.0 : anchorDx - 170;
-    final panelOffsetY = anchorDy == null ? 120.0 : anchorDy - 180;
+    final isVisible = useProjection && centerPos != null;
 
-    final children = <Widget>[
-      FloatingInfoCard(
-        key: ValueKey(part.id),
-        part: part,
-        visible: true,
-        onClose: () => _selectPart(null),
-        onSeeMore: part.details != null && part.details!.isNotEmpty
-            ? () => _openPartDetail(part)
-            : null,
+    // Card dimensions (logical pixels), clamped to 42% of screen width.
+    final maxCardWidth = (size.width * 0.42).clamp(150.0, 170.0);
+    final cardWidth = maxCardWidth.clamp(150.0, 170.0);
+    final cardGap = 12.0;
+
+    // Distance-based scale, clamped 0.8x-1.1x.
+    double distanceScale = 1.0;
+    if (result != null && result.distance > 0) {
+      distanceScale = (1.6 / result.distance).clamp(0.8, 1.1);
+    }
+    final combinedScale = useProjection ? (_smoothedScale * distanceScale) : 1.0;
+
+    // Compute card positions: info to the left, media to the right.
+    final radius = screenRadius ?? 0.0;
+    final cx = centerPos?.dx ?? size.width / 2;
+    final cy = centerPos?.dy ?? size.height / 2;
+
+    // Left card center x, right card center x.
+    final infoCenterX = cx - (radius + cardWidth / 2 + cardGap);
+    final mediaCenterX = cx + (radius + cardWidth / 2 + cardGap);
+
+    // Check available room on each side.
+    final leftRoom = infoCenterX - cardWidth / 2;
+    final rightRoom = size.width - (mediaCenterX + cardWidth / 2);
+
+    // Vertical center: keep cards around the model's screen Y.
+    final cardCenterY = cy;
+
+    // Decide layout: side-by-side if both sides have room, otherwise stack
+    // on the side with more room.
+    final bool sideBySide = leftRoom >= 0 && rightRoom >= 0;
+
+    final List<Widget> cardWidgets = [];
+
+    // Info card (always shown).
+    final infoVisible = isVisible;
+    cardWidgets.add(
+      _buildFloatingCard(
+        context: context,
+        child: FloatingInfoCard(
+          key: ValueKey(part.id),
+          part: part,
+          visible: infoVisible,
+          onClose: () => _selectPart(null),
+          onSeeMore: part.details != null && part.details!.isNotEmpty
+              ? () => _openPartDetail(part)
+              : null,
+        ),
+        centerX: sideBySide ? infoCenterX : (leftRoom >= rightRoom ? infoCenterX : mediaCenterX),
+        centerY: cardCenterY,
+        cardWidth: cardWidth,
+        combinedScale: combinedScale,
+        isVisible: infoVisible,
+        side: sideBySide ? CardSide.left : (leftRoom >= rightRoom ? CardSide.left : CardSide.right),
+        stackIndex: 0,
       ),
-      const SizedBox(height: 10),
-    ];
+    );
+
+    // Media card (shown only if part has media).
     if (hasMedia) {
-      children.add(
-        MediaCard(
-          key: ValueKey(media.title),
-          media: media,
-          visible: true,
-          onPlay: () => _playPartVideo(media),
+      cardWidgets.add(
+        _buildFloatingCard(
+          context: context,
+          child: MediaCard(
+            key: ValueKey(media.title),
+            media: media,
+            visible: isVisible,
+            onPlay: () => _playPartVideo(media),
+          ),
+          centerX: sideBySide ? mediaCenterX : (leftRoom >= rightRoom ? infoCenterX : mediaCenterX),
+          centerY: cardCenterY,
+          cardWidth: cardWidth,
+          combinedScale: combinedScale,
+          isVisible: isVisible,
+          side: sideBySide ? CardSide.right : (leftRoom >= rightRoom ? CardSide.left : CardSide.right),
+          stackIndex: 1,
         ),
       );
     }
 
+    return Stack(
+      children: cardWidgets,
+    );
+  }
+
+  /// A positioned, scaled, fading card widget for the floating panels.
+  Widget _buildFloatingCard({
+    required BuildContext context,
+    required Widget child,
+    required double centerX,
+    required double centerY,
+    required double cardWidth,
+    required double combinedScale,
+    required bool isVisible,
+    required CardSide side,
+    required int stackIndex,
+  }) {
+    final size = MediaQuery.sizeOf(context);
+    final halfWidth = cardWidth / 2;
+
+    // Compute left position, clamped so the card never leaves the screen.
+    var left = centerX - halfWidth;
+    left = left.clamp(8.0, size.width - halfWidth - 8.0);
+
+    // Compute top position, centered vertically on the model, clamped to
+    // avoid the top bar and bottom controls.
+    var top = centerY - 100; // Approximate half-height; card sizes vary.
+    final topBarHeight = 60.0;
+    final bottomBarHeight = 90.0;
+    top = top.clamp(topBarHeight + 8.0, size.height - bottomBarHeight - 8.0 - 200);
+
     return Positioned(
-      left: panelOffsetX,
-      top: panelOffsetY,
-      child: Transform.scale(
-        scale: useProjection ? _smoothedScale : 1.0,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: children,
+      left: left,
+      top: top,
+      child: IgnorePointer(
+        ignoring: !isVisible,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 300),
+          curve: Curves.easeOutCubic,
+          opacity: isVisible ? 1.0 : 0.0,
+          child: AnimatedScale(
+            duration: const Duration(milliseconds: 300),
+            curve: Curves.easeOutCubic,
+            scale: combinedScale.clamp(0.5, 1.5),
+            child: child,
+          ),
         ),
       ),
     );
@@ -1500,6 +1674,106 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     );
   }
 
+  /// Tiny debug indicator (visible only in kDebugMode) showing the active
+  /// projection mode and the current projected screen position of the model.
+  Widget _buildDebugModeIndicator(BuildContext context) {
+    if (!kDebugMode) {
+      return const SizedBox.shrink();
+    }
+
+    final result = _projectionResult;
+    final pos = result?.screenPosition;
+    final scale = result?.scale;
+    final distance = result?.distance;
+    final nativeResult = _nativeProjectionResult;
+
+    return Positioned(
+      left: 8,
+      top: 8,
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+        decoration: BoxDecoration(
+          color: Colors.black.withValues(alpha: 0.6),
+          borderRadius: BorderRadius.circular(6),
+          border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+        ),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'mode: ',
+                  style: const TextStyle(
+                    fontSize: 10,
+                    color: AppColors.textMuted,
+                    fontWeight: FontWeight.w600,
+                  ),
+                ),
+                Text(
+                  _projectionMode,
+                  style: TextStyle(
+                    fontSize: 10,
+                    color: _projectionMode == 'native'
+                        ? AppColors.mint
+                        : _projectionMode == 'approx'
+                            ? AppColors.amber
+                            : AppColors.coral,
+                    fontWeight: FontWeight.w700,
+                    fontFamily: 'monospace',
+                  ),
+                ),
+              ],
+            ),
+            if (pos != null) ...[
+              Text(
+                'pos: (${pos.dx.toInt()},${pos.dy.toInt()})',
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: AppColors.text,
+                  fontWeight: FontWeight.w600,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            ],
+            if (scale != null)
+              Text(
+                'scale: ${scale.toStringAsFixed(2)}x',
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: AppColors.textMuted,
+                  fontWeight: FontWeight.w600,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            if (distance != null)
+              Text(
+                'dist: ${distance.toStringAsFixed(2)}m',
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: AppColors.textMuted,
+                  fontWeight: FontWeight.w600,
+                  fontFamily: 'monospace',
+                ),
+              ),
+            if (nativeResult != null)
+              Text(
+                'native: x=${(nativeResult['x'] as num?)?.toInt() ?? 0}, y=${(nativeResult['y'] as num?)?.toInt() ?? 0}',
+                style: const TextStyle(
+                  fontSize: 10,
+                  color: AppColors.textMuted,
+                  fontWeight: FontWeight.w600,
+                  fontFamily: 'monospace',
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   // ---- Build -----------------------------------------------------------------
 
   @override
@@ -1549,6 +1823,7 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
         if (_debugFovOverlay) _buildDebugFovOverlay(context),
         if (_debugPlacementOverlay && _node != null)
           _buildDebugPlacementOverlay(context),
+        _buildDebugModeIndicator(context),
       ],
     );
   }

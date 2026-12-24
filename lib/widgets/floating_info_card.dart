@@ -4,16 +4,16 @@ import 'package:flutter/material.dart';
 import '../models/ar_object.dart';
 import '../theme/app_theme.dart';
 
-/// A semi-transparent glass card that floats beside the placed AR model.
+/// A compact semi-transparent glass card that floats beside the placed AR
+/// model.
 ///
 /// Shows the selected part's title, short description and an optional
 /// "See more..." button when the part has extended details. Animates in with
 /// a fade + scale when it appears and animates out when dismissed. A close
 /// (X) button at the top right hides the panels.
 ///
-/// Positioned by `ar_screen.dart` using the approximate 3D→2D projection
-/// from `lib/utils/ar_projection.dart`. When the projection is invalid the
-/// card falls back to a fixed left-side position.
+/// Positioned by `ar_screen.dart` using projected screen coordinates. The
+/// card is compact (150-170 px wide) so it never covers the 3D model.
 class FloatingInfoCard extends StatelessWidget {
   const FloatingInfoCard({
     super.key,
@@ -36,9 +36,13 @@ class FloatingInfoCard extends StatelessWidget {
   /// [ARObjectPart.details].
   final VoidCallback? onSeeMore;
 
+  /// Card width in logical pixels (clamped to 150-170).
+  static const double cardWidth = 160.0;
+
   @override
   Widget build(BuildContext context) {
     final hasDetails = part.details != null && part.details!.isNotEmpty;
+    final showSubtitle = part.label != part.info.title;
 
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 400),
@@ -51,10 +55,10 @@ class FloatingInfoCard extends StatelessWidget {
         child: IgnorePointer(
           ignoring: !visible,
           child: Container(
-            width: 320,
+            width: cardWidth,
             decoration: BoxDecoration(
-              color: AppColors.surfaceHigh.withValues(alpha: 0.68),
-              borderRadius: BorderRadius.circular(28),
+              color: AppColors.surfaceHigh.withValues(alpha: 0.72),
+              borderRadius: BorderRadius.circular(20),
               border: Border.all(
                 color: Colors.white.withValues(alpha: 0.14),
                 width: 1,
@@ -62,13 +66,13 @@ class FloatingInfoCard extends StatelessWidget {
               boxShadow: [
                 BoxShadow(
                   color: Colors.black.withValues(alpha: 0.55),
-                  blurRadius: 32,
-                  offset: const Offset(0, 16),
+                  blurRadius: 24,
+                  offset: const Offset(0, 12),
                 ),
                 BoxShadow(
-                  color: AppColors.mint.withValues(alpha: 0.08),
-                  blurRadius: 24,
-                  offset: const Offset(0, -8),
+                  color: AppColors.mint.withValues(alpha: 0.06),
+                  blurRadius: 16,
+                  offset: const Offset(0, -6),
                 ),
               ],
             ),
@@ -79,7 +83,7 @@ class FloatingInfoCard extends StatelessWidget {
               children: [
                 // ---- Header with title and close button ----
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 18, 16, 0),
+                  padding: const EdgeInsets.fromLTRB(14, 14, 12, 0),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -89,35 +93,37 @@ class FloatingInfoCard extends StatelessWidget {
                           children: [
                             Text(
                               part.info.title,
-                              maxLines: 1,
+                              maxLines: 2,
                               overflow: TextOverflow.ellipsis,
                               style: const TextStyle(
                                 fontFamily: AppTheme.displayFont,
-                                fontSize: 18,
+                                fontSize: 15,
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.text,
                                 height: 1.12,
-                                letterSpacing: -0.3,
+                                letterSpacing: -0.2,
                               ),
                             ),
-                            const SizedBox(height: 6),
-                            Text(
-                              part.label,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
-                                fontFamily: AppTheme.bodyFont,
-                                fontSize: 12,
-                                fontWeight: FontWeight.w600,
-                                color: AppColors.mint,
-                                letterSpacing: 0.5,
-                                height: 1.25,
+                            if (showSubtitle) ...[
+                              const SizedBox(height: 4),
+                              Text(
+                                part.label,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: const TextStyle(
+                                  fontFamily: AppTheme.bodyFont,
+                                  fontSize: 11,
+                                  fontWeight: FontWeight.w600,
+                                  color: AppColors.mint,
+                                  letterSpacing: 0.3,
+                                  height: 1.25,
+                                ),
                               ),
-                            ),
+                            ],
                           ],
                         ),
                       ),
-                      const SizedBox(width: 10),
+                      const SizedBox(width: 8),
                       Material(
                         color: Colors.white.withValues(alpha: 0.08),
                         shape: const CircleBorder(),
@@ -126,8 +132,8 @@ class FloatingInfoCard extends StatelessWidget {
                           onTap: onClose,
                           borderRadius: BorderRadius.circular(100),
                           child: const SizedBox(
-                            width: 36,
-                            height: 36,
+                            width: 32,
+                            height: 32,
                             child: Icon(
                               Icons.close_rounded,
                               size: 18,
@@ -142,26 +148,26 @@ class FloatingInfoCard extends StatelessWidget {
 
                 // ---- Short description ----
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(20, 14, 20, 0),
+                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
                   child: Text(
                     part.info.description,
                     maxLines: 3,
                     overflow: TextOverflow.ellipsis,
                     style: const TextStyle(
                       fontFamily: AppTheme.bodyFont,
-                      fontSize: 13.5,
+                      fontSize: 12.5,
                       fontWeight: FontWeight.w500,
                       color: AppColors.text,
-                      height: 1.6,
+                      height: 1.5,
                     ),
                   ),
                 ),
 
                 // ---- "See more..." button ----
                 if (hasDetails && onSeeMore != null) ...[
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 14),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(20, 0, 20, 0),
+                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
                     child: OutlinedButton(
                       onPressed: onSeeMore,
                       style: OutlinedButton.styleFrom(
@@ -170,21 +176,21 @@ class FloatingInfoCard extends StatelessWidget {
                           color: AppColors.mint,
                           width: 1.2,
                         ),
-                        padding: const EdgeInsets.symmetric(vertical: 11),
+                        padding: const EdgeInsets.symmetric(vertical: 9),
                         minimumSize: Size.zero,
                         tapTargetSize: MaterialTapTargetSize.shrinkWrap,
                         shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(14),
+                          borderRadius: BorderRadius.circular(12),
                         ),
                       ),
                       child: const Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
                           Text(
-                            'See more..',
+                            'See more…',
                             style: TextStyle(
                               fontFamily: AppTheme.bodyFont,
-                              fontSize: 13,
+                              fontSize: 12,
                               fontWeight: FontWeight.w700,
                               letterSpacing: 0.2,
                             ),
@@ -201,7 +207,7 @@ class FloatingInfoCard extends StatelessWidget {
                   ),
                 ],
 
-                const SizedBox(height: 18),
+                const SizedBox(height: 16),
               ],
             ),
           ),

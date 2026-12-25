@@ -430,36 +430,38 @@ internal class AndroidARView(
                 }
             }
     private fun updateAnimations() {
-        val now = System.nanoTime()
-        val toRemove = mutableListOf<String>()
-        for ((nodeName, startTimeNs) in animationStartTimes) {
-            val animator = modelRenderer.getAnimator(nodeName)
-            if (animator == null) {
-                toRemove.add(nodeName)
-                continue
-            }
-            val durationSec = animationDurations[nodeName] ?: 0f
-            val elapsedSec = (now - startTimeNs) / 1_000_000_000.0f
-            // Apply animation to all entities in the asset
-            val asset = modelRenderer.getAsset(nodeName)
-            if (asset != null) {
-                val instance = asset.getInstance()
-                val entities = instance.getEntities()
-                for (e in entities) {
-                    animator.applyAnimation(e, elapsedSec)
+        try {
+            val now = System.nanoTime()
+            val toRemove = mutableListOf<String>()
+            for ((nodeName, startTimeNs) in animationStartTimes) {
+                val animator = modelRenderer.getAnimator(nodeName)
+                if (animator == null) {
+                    toRemove.add(nodeName)
+                    continue
                 }
-                animator.updateBoneMatrices()
+                val durationSec = animationDurations[nodeName] ?: 0f
+                val elapsedSec = (now - startTimeNs) / 1_000_000_000.0f
+                val asset = modelRenderer.getAsset(nodeName)
+                if (asset != null) {
+                    val instance = asset.getInstance()
+                    val entities = instance.getEntities()
+                    for (e in entities) {
+                        animator.applyAnimation(e, elapsedSec)
+                    }
+                    animator.updateBoneMatrices()
+                }
+                if (elapsedSec >= durationSec) {
+                    toRemove.add(nodeName)
+                }
             }
-            // Check if animation has finished
-            if (elapsedSec >= durationSec) {
-                toRemove.add(nodeName)
+            for (name in toRemove) {
+                animationStartTimes.remove(name)
+                animationAnimNames.remove(name)
+                animationEntityIds.remove(name)
+                animationDurations.remove(name)
             }
-        }
-        for (name in toRemove) {
-            animationStartTimes.remove(name)
-            animationAnimNames.remove(name)
-            animationEntityIds.remove(name)
-            animationDurations.remove(name)
+        } catch (e: Exception) {
+            Log.w(tag, "Animation update failed", e)
         }
     }
 
@@ -872,54 +874,70 @@ internal class AndroidARView(
             ensureFilamentOverlay()
         }
 
-        modelIoExecutor.execute {
+        // Read asset bytes on the UI thread: Flutter asset APIs (FlutterInjector,
+        // AssetManager lookup) are not guaranteed safe from background threads.
+        var assetBytes: ByteArray? = null
+        var basePath = ""
+        val latch = java.util.concurrent.CountDownLatch(1)
+        activity.runOnUiThread {
             try {
                 when (node.type) {
-                    0 -> { // localGLTF2
-                        val gltfBytes = readFlutterAssetBytes(node.uri)
-                        val basePath = node.uri.substringBeforeLast("/", "")
-                        val resourceMap = loadGltfResourcesFromAssets(gltfBytes, basePath)
-                        // Parsing glTF with external resources is not yet wired; keep step-by-step.
-                        glSurfaceView.queueEvent {
-                            modelRenderer.loadGltf(node.name, gltfBytes, resourceMap)
+                    0, 4 -> { // localGLTF2 / fileSystemAppFolderGLTF2
+                        assetBytes = if (node.type == 0) readFlutterAssetBytes(node.uri) else readFileBytes(node.uri)
+                        basePath = if (node.type == 0) node.uri.substringBeforeLast("/", "") else File(node.uri).parent ?: ""
+                    }
+                    1, 2, 3 -> { // localGLB / webGLB / fileSystemAppFolderGLB
+                        assetBytes = when (node.type) {
+                            1 -> readFlutterAssetBytes(node.uri)
+                            2 -> readUrlBytes(node.uri)
+                            else -> readFileBytes(node.uri)
                         }
                     }
-                    1 -> { // localGLB
-                        val glbBytes = readFlutterAssetBytes(node.uri)
-                        glSurfaceView.queueEvent {
-                            modelRenderer.loadGlb(node.name, glbBytes)
-                        }
-                    }
-                    2 -> { // webGLB
-                        val glbBytes = readUrlBytes(node.uri)
-                        glSurfaceView.queueEvent {
-                            modelRenderer.loadGlb(node.name, glbBytes)
-                        }
-                    }
-                    3 -> { // fileSystemAppFolderGLB
-                        val glbBytes = readFileBytes(node.uri)
-                        glSurfaceView.queueEvent {
-                            modelRenderer.loadGlb(node.name, glbBytes)
-                        }
-                    }
-                    4 -> { // fileSystemAppFolderGLTF2
-                        val gltfBytes = readFileBytes(node.uri)
-                        val basePath = File(node.uri).parent ?: ""
-                        val resourceMap = loadGltfResourcesFromFile(gltfBytes, basePath)
-                        // Parsing glTF with external resources is not yet wired; keep step-by-step.
-                        glSurfaceView.queueEvent {
-                            modelRenderer.loadGltf(node.name, gltfBytes, resourceMap)
-                        }
-                    }
-                    else -> {
+                    else -> { // Unsupported
                         activity.runOnUiThread {
-                            sessionManagerChannel.invokeMethod("onError", listOf("Unsupported node type ${node.type}"))
+                            sessionManagerChannel.invokeMethod(
+                                "onError", listOf("Unsupported node type ${node.type}"))
                         }
                     }
                 }
             } catch (e: Exception) {
                 activity.runOnUiThread {
-                    sessionManagerChannel.invokeMethod("onError", listOf("Error loading model: ${e.message}"))
+                    sessionManagerChannel.invokeMethod(
+                        "onError", listOf("Error loading model: ${e.message}"))
+                }
+            } finally {
+                latch.countDown()
+            }
+        }
+        try { latch.await() } catch (_: InterruptedException) { Thread.currentThread().interrupt() }
+        if (assetBytes == null) return
+
+        modelIoExecutor.execute {
+            try {
+                val gsView = glSurfaceView ?: return
+                when (node.type) {
+                    0 -> { // localGLTF2
+                        val resourceMap = loadGltfResourcesFromAssets(assetBytes, basePath)
+                        gsView.queueEvent {
+                            modelRenderer.loadGltf(node.name, assetBytes, resourceMap)
+                        }
+                    }
+                    1, 2, 3 -> { // localGLB / webGLB / fileSystemAppFolderGLB
+                        gsView.queueEvent {
+                            modelRenderer.loadGlb(node.name, assetBytes)
+                        }
+                    }
+                    4 -> { // fileSystemAppFolderGLTF2
+                        val resourceMap = loadGltfResourcesFromFile(assetBytes, basePath)
+                        gsView.queueEvent {
+                            modelRenderer.loadGltf(node.name, assetBytes, resourceMap)
+                        }
+                    }
+                }
+            } catch (e: Exception) {
+                activity.runOnUiThread {
+                    sessionManagerChannel.invokeMethod(
+                        "onError", listOf("Error loading model: ${e.message}"))
                 }
             }
         }
@@ -932,6 +950,9 @@ internal class AndroidARView(
             loader.ensureInitializationComplete(viewContext, null)
         }
         val key = loader.getLookupKeyForAsset(path)
+        if (key == null) {
+            throw IllegalArgumentException("Asset not found: $path")
+        }
         return viewContext.assets.open(key).readBytes()
     }
 
@@ -1011,33 +1032,37 @@ internal class AndroidARView(
         val scaledModelMatrix = FloatArray(16)
 
         nodesByName.values.forEach { node ->
-            matrixFromTransform(node.transformation, nodeMatrix)
-            val anchorName = node.anchorName
-            if (anchorName != null) {
-                val anchor = anchorsByName[anchorName]
-                if (anchor != null && anchor.trackingState != TrackingState.STOPPED) {
-                    anchor.pose.toMatrix(anchorMatrix, 0)
-                    Matrix.multiplyMM(modelMatrix, 0, anchorMatrix, 0, nodeMatrix, 0)
-                } else {
-                    val fallbackAnchor = anchorTransformsByName[anchorName]
-                    if (fallbackAnchor != null) {
-                        System.arraycopy(fallbackAnchor, 0, anchorMatrix, 0, 16)
+            try {
+                matrixFromTransform(node.transformation, nodeMatrix)
+                val anchorName = node.anchorName
+                if (anchorName != null) {
+                    val anchor = anchorsByName[anchorName]
+                    if (anchor != null && anchor.trackingState != TrackingState.STOPPED) {
+                        anchor.pose.toMatrix(anchorMatrix, 0)
                         Matrix.multiplyMM(modelMatrix, 0, anchorMatrix, 0, nodeMatrix, 0)
                     } else {
-                        System.arraycopy(nodeMatrix, 0, modelMatrix, 0, 16)
+                        val fallbackAnchor = anchorTransformsByName[anchorName]
+                        if (fallbackAnchor != null) {
+                            System.arraycopy(fallbackAnchor, 0, anchorMatrix, 0, 16)
+                            Matrix.multiplyMM(modelMatrix, 0, anchorMatrix, 0, nodeMatrix, 0)
+                        } else {
+                            System.arraycopy(nodeMatrix, 0, modelMatrix, 0, 16)
+                        }
                     }
+                } else {
+                    System.arraycopy(nodeMatrix, 0, modelMatrix, 0, 16)
                 }
-            } else {
-                System.arraycopy(nodeMatrix, 0, modelMatrix, 0, 16)
-            }
-            val modelScaleFactor = getModelScaleFactor(node.type)
-            if (modelScaleFactor != 1.0f) {
-                Matrix.setIdentityM(scaleMatrix, 0)
-                Matrix.scaleM(scaleMatrix, 0, modelScaleFactor, modelScaleFactor, modelScaleFactor)
-                Matrix.multiplyMM(scaledModelMatrix, 0, modelMatrix, 0, scaleMatrix, 0)
-                modelRenderer.updateTransform(node.name, scaledModelMatrix)
-            } else {
-                modelRenderer.updateTransform(node.name, modelMatrix)
+                val modelScaleFactor = getModelScaleFactor(node.type)
+                if (modelScaleFactor != 1.0f) {
+                    Matrix.setIdentityM(scaleMatrix, 0)
+                    Matrix.scaleM(scaleMatrix, 0, modelScaleFactor, modelScaleFactor, modelScaleFactor)
+                    Matrix.multiplyMM(scaledModelMatrix, 0, modelMatrix, 0, scaleMatrix, 0)
+                    modelRenderer.updateTransform(node.name, scaledModelMatrix)
+                } else {
+                    modelRenderer.updateTransform(node.name, modelMatrix)
+                }
+            } catch (e: Exception) {
+                Log.w(tag, "Failed to update transform for node ${node.name}", e)
             }
         }
     }

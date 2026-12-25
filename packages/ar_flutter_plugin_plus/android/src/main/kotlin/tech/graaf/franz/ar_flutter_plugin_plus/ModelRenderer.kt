@@ -155,7 +155,7 @@ internal class ModelRenderer {
                 pendingTransforms[name]?.let { transform ->
                     applyTransform(asset, transform)
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 Log.e(tag, "Failed to load GLB model '$name'", e)
             }
         }
@@ -199,7 +199,7 @@ internal class ModelRenderer {
                 pendingTransforms[name]?.let { transform ->
                     applyTransform(asset, transform)
                 }
-            } catch (e: Exception) {
+            } catch (e: Throwable) {
                 Log.e(tag, "Failed to load glTF model '$name'", e)
             }
         }

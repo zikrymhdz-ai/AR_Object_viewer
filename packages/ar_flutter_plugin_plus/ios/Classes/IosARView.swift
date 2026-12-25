@@ -3,6 +3,7 @@ import UIKit
 import Foundation
 import ARKit
 import Combine
+import simd
 import ARCoreCloudAnchors
 
 class IosARView: NSObject, FlutterPlatformView, ARSCNViewDelegate, UIGestureRecognizerDelegate, ARSessionDelegate {
@@ -125,18 +126,15 @@ class IosARView: NSObject, FlutterPlatformView, ARSCNViewDelegate, UIGestureReco
                 }
                 let camera = frame.camera
                 let cameraTransform = camera.transform // camera→world (column-major)
-                guard let viewMatrix = simd_inverse(cameraTransform) else {
-                    result(["visible": false])
-                    break
-                }
+                let viewMatrix = simd_inverse(cameraTransform)
 
-                // Build projection matrix from camera intrinsics
-                let intrinsics = camera.imageIntrinsics
-                guard let pointOfView = sceneView.pointOfView else {
+                // Build projection matrix from the scene camera (SCNNode has no
+                // projectionMatrix; it lives on SCNCamera).
+                guard let pointOfView = sceneView.pointOfView,
+                      let projectionMatrix = pointOfView.camera?.projectionMatrix else {
                     result(["visible": false])
                     break
                 }
-                let projectionMatrix = pointOfView.projectionMatrix
                 let size = sceneView.bounds.size
 
                 // World → camera space

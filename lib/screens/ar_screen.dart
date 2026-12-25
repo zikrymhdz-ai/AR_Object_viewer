@@ -6,6 +6,8 @@
 
 import 'dart:async';
 import 'dart:io';
+import 'dart:math';
+import 'dart:ui';
 
 import 'package:ar_flutter_plugin_plus/ar_flutter_plugin_plus.dart';
 import 'package:ar_flutter_plugin_plus/datatypes/config_planedetection.dart';
@@ -40,12 +42,6 @@ import '../widgets/media_card.dart';
 import 'part_detail_screen.dart';
 import '../widgets/scan_reticle.dart';
 
-/// Which side of the model a card is placed on.
-enum CardSide {
-  left,
-  right,
-}
-
 /// High-level state of the AR screen.
 ///
 /// Only [starting] and [active] mount the camera view; every other phase is a
@@ -60,6 +56,15 @@ enum _ArPhase {
   starting,
   active,
   failed,
+}
+
+/// Slot around the model where a callout card is placed.
+enum _CalloutSlot {
+  right,
+  left,
+  topRight,
+  topLeft,
+  bottom,
 }
 
 /// AR screen: requests camera access, places one local GLB object wherever the
@@ -82,6 +87,10 @@ enum _ArPhase {
 ///
 /// Per-part material highlighting is not supported by the plugin (it loads a
 /// single GLB node), so highlighting is skipped.
+
+/// Ratio of callout card width to model's projected on-screen diameter.
+const double imageToModelRatio = 0.9;
+
 class ArScreen extends StatefulWidget {
   const ArScreen({
     super.key,
@@ -147,6 +156,21 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
   /// part is selected (overview / START state).
   ARObjectPart? _selectedPart;
 
+  /// Part whose callout panels are currently playing their exit animation.
+  /// Kept mounted briefly so the cards can fly back to the model before being
+  /// removed from the tree.
+  ARObjectPart? _exitingPart;
+  ARObjectPartMedia? _exitingMedia;
+
+  /// Part whose glTF animation is currently showing (its "show" clip played).
+  /// When non-null, the Flutter floating/callout cards are suppressed and the
+  /// GLB animation drives the visual instead.
+  ARObjectPart? _animatingPart;
+
+  /// Part whose glTF animation failed to play, so the Flutter floating image
+  /// card is shown as a fallback.
+  ARObjectPart? _glbFallbackPart;
+
   /// Controller for the part video dialog, if one is open.
   VideoPlayerController? _videoController;
 
@@ -158,6 +182,105 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
 
   /// Smoothed scale for the floating panels.
   double _smoothedScale = 1.0;
+
+  /// Projected on-screen diameter of the placed model in logical pixels.
+  double? _projectionDiameterPx;
+
+  // ---- Debug overlay (kDebugMode only) ---------------------------------------
+
+  /// Raw screen position of the placement anchor (crosshair A).
+  Offset? _debugAnchorPos;
+  /// Raw screen position of the model's visual center (crosshair B).
+  Offset? _debugModelPos;
+  /// Debug info string shown in the overlay corner.
+  String _debugInfo = '';
+
+  // ---- Callout layout constants (panelMode == "floating", media.images) ----
+
+  /// Duration for a card's entrance flight (model center -> slot).
+  static const Duration _calloutEntranceDuration = Duration(milliseconds: 550);
+  /// Duration for a card's exit flight (slot -> model center).
+  static const Duration _calloutExitDuration = Duration(milliseconds: 350);
+  /// Duration for a connector line to draw or retract.
+  static const Duration _calloutLineDuration = Duration(milliseconds: 250);
+  /// Stagger between card entrances, in milliseconds.
+  static const int _calloutEntranceStaggerMs = 110;
+  /// Stagger between card exits (reverse order), in milliseconds.
+  static const int _calloutExitStaggerMs = 60;
+  /// Perspective tilt angle (radians) for the entrance rotateY animation.
+  static const double _calloutTiltAngle = 0.9;
+  /// Vertical idle motion amplitude in logical pixels.
+  static const double _calloutIdleAmplitude = 4.0;
+  /// Period of the idle sine motion in seconds.
+  static const double _calloutIdlePeriodSeconds = 3.5;
+  /// Connector line opacity (0-1).
+  static const double _calloutLineOpacity = 0.70;
+  /// Connector line width in logical pixels.
+  static const double _calloutLineWidth = 1.2;
+  /// Connector line start dot radius in logical pixels.
+  static const double _calloutDotRadius = 2.0;
+  /// Size multiplier for multi-image callouts (relative to imageToModelRatio).
+  static const double _calloutMultiImageFactor = 0.6;
+  /// Minimum callout card width in logical pixels.
+  static const double _calloutMinWidth = 70.0;
+  /// Maximum callout card width as a fraction of screen width.
+  static const double _calloutMaxWidthFraction = 0.40;
+  /// Gap between model edge and callout card near edge, in logical pixels.
+  static const double _calloutGap = 16.0;
+  /// Fraction of model radius used for the line anchor point on the model.
+  static const double _calloutAnchorRadiusFactor = 0.40;
+  /// Entrance progress (0-1) at which a card becomes tappable.
+  static const double _calloutTapReadiness = 0.80;
+
+  /// Slots in which callout cards are placed around the model, in order.
+  ///
+  /// For N images the first N slots are used. A single image uses the right
+  /// slot (or the side with more free space).
+  static const List<_CalloutSlot> _calloutSlots = <_CalloutSlot>[
+    _CalloutSlot.right,
+    _CalloutSlot.left,
+    _CalloutSlot.topRight,
+    _CalloutSlot.topLeft,
+    _CalloutSlot.bottom,
+  ];
+
+  /// Direction vector for each callout slot (normalized).
+  static Offset _calloutSlotOffset(_CalloutSlot slot) {
+    switch (slot) {
+      case _CalloutSlot.right:
+        return const Offset(1.0, 0.0);
+      case _CalloutSlot.left:
+        return const Offset(-1.0, 0.0);
+      case _CalloutSlot.topRight:
+        return const Offset(0.7, -0.7);
+      case _CalloutSlot.topLeft:
+        return const Offset(-0.7, -0.7);
+      case _CalloutSlot.bottom:
+        return const Offset(0.0, 1.0);
+    }
+  }
+
+  /// Card width for a given slot and count, following the model's projected
+  /// size. Multi-image callouts are smaller so several fit around the model.
+  static double _calloutCardWidth(
+    _CalloutSlot slot,
+    int count,
+    double? diameterPx,
+    Size size,
+  ) {
+    final diameter = diameterPx ?? 0.0;
+    double width;
+    if (count > 1 && diameter > 0) {
+      width = _calloutMultiImageFactor * imageToModelRatio * diameter;
+    } else if (diameter > 0) {
+      width = imageToModelRatio * diameter;
+    } else {
+      width = size.width * (count > 1 ? _calloutMaxWidthFraction : 0.45);
+    }
+    final minWidth = count > 1 ? _calloutMinWidth : _minFloatingImageWidth;
+    final maxFraction = count > 1 ? _calloutMaxWidthFraction : _maxFloatingImageWidthFraction;
+    return width.clamp(minWidth, size.width * maxFraction);
+  }
 
   /// Whether the hidden FOV debug overlay is visible.
   bool _debugFovOverlay = false;
@@ -451,6 +574,11 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
         _syncNodeTransform(nodeName, transform);
       }
     };
+    arObjectManager.onAnimationComplete = (nodeName, animName) {
+      if (_isCurrent(sequence, arSessionManager)) {
+        _onAnimationComplete(nodeName, animName);
+      }
+    };
 
     setState(() {
       _phase = _ArPhase.starting;
@@ -578,15 +706,140 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
   // ---- Part selection --------------------------------------------------------
 
   /// Selects or deselects a part. When [part] is `null` (or the same part is
-  /// tapped again), the floating info panels are hidden.
+  /// tapped again), the floating info panels are hidden. When switching away
+  /// from a floating part, its callout cards play an exit animation before
+  /// being removed.
   void _selectPart(ARObjectPart? part) {
     if (!mounted) {
       return;
     }
     if (_selectedPart?.id == part?.id) {
+      // Toggling off the same part.
+      if (_selectedPart != null) {
+        if (_selectedPart!.glbAnimation != null) {
+          _playGlbHide(_selectedPart!);
+        } else if (_selectedPart!.panelMode == 'floating') {
+          _exitingPart = _selectedPart;
+          _exitingMedia = _selectedPart!.media;
+        }
+      }
       setState(() => _selectedPart = null);
-    } else {
-      setState(() => _selectedPart = part);
+      return;
+    }
+    final current = _selectedPart;
+    // Hide the previously animating part's glTF animation, if any.
+    if (current != null && current.glbAnimation != null) {
+      _playGlbHide(current);
+    } else if (current != null && current.panelMode == 'floating') {
+      _exitingPart = current;
+      _exitingMedia = current.media;
+    }
+    setState(() {
+      _selectedPart = part;
+    });
+    // If the newly selected part has glTF animation, play its "show" clip
+    // and suppress the Flutter floating cards.
+    if (part != null && part.glbAnimation != null) {
+      _playGlbShow(part);
+    }
+  }
+
+  /// Called by a callout panel when its exit animation finishes, so the
+  /// exiting part can be removed from the tree.
+  void _onCalloutExitComplete() {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _exitingPart = null;
+      _exitingMedia = null;
+    });
+  }
+
+  /// Plays the "show" clip of a glTF-animated part on the placed model.
+  /// Returns true if the clip was successfully started.
+  Future<bool> _playGlbShow(ARObjectPart part) async {
+    final animName = part.glbAnimation!['show'];
+    if (animName == null || animName.isEmpty) {
+      return false;
+    }
+    if (_node == null || _objectManager == null) {
+      return false;
+    }
+    // Log the clip name in debug mode.
+    if (kDebugMode) {
+      debugPrint('AR animation: playing "show" clip "$animName" for part "${part.id}"');
+    }
+    final success = await _objectManager!.playAnimation(_node!.name, animName) ?? false;
+    if (success && mounted) {
+      setState(() {
+        _animatingPart = part;
+        _glbFallbackPart = null;
+      });
+    } else if (mounted) {
+      // Fall back to showing the Flutter floating image card.
+      setState(() {
+        _animatingPart = null;
+        _glbFallbackPart = part;
+      });
+    }
+    return success;
+  }
+
+  /// Plays the "hide" clip of a glTF-animated part on the placed model.
+  Future<void> _playGlbHide(ARObjectPart part) async {
+    final animName = part.glbAnimation!['hide'];
+    if (animName == null || animName.isEmpty) {
+      return;
+    }
+    if (_node == null || _objectManager == null) {
+      return;
+    }
+    if (kDebugMode) {
+      debugPrint('AR animation: playing "hide" clip "$animName" for part "${part.id}"');
+    }
+    await _objectManager!.playAnimation(_node!.name, animName);
+    if (mounted && _animatingPart?.id == part.id) {
+      setState(() => _animatingPart = null);
+    }
+  }
+
+  /// Hides all glTF-animated parts (plays every "hide" clip). Used on
+  /// placement, reset, back, and screen leave.
+  Future<void> _hideAllGlbAnimations() async {
+    if (_node == null || _objectManager == null) {
+      return;
+    }
+    for (final part in widget.object.parts) {
+      if (part.glbAnimation != null) {
+        await _playGlbHide(part);
+      }
+    }
+    if (mounted) {
+      setState(() => _animatingPart = null);
+    }
+  }
+
+  /// Callback from the native plugin when an animation clip finishes playing.
+  void _onAnimationComplete(String nodeName, String animName) {
+    if (!mounted || _node == null || _node!.name != nodeName) {
+      return;
+    }
+    if (kDebugMode) {
+      debugPrint('AR animation: clip "$animName" completed on node "$nodeName"');
+    }
+    // If the hiding clip finished for the current animating part, clear it.
+    if (_animatingPart != null &&
+        _animatingPart!.glbAnimation!['hide'] == animName) {
+      setState(() => _animatingPart = null);
+    }
+  }
+
+  void _disposeVideoController() {
+    final controller = _videoController;
+    _videoController = null;
+    if (controller != null) {
+      unawaited(controller.dispose());
     }
   }
 
@@ -603,19 +856,6 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     }
   }
 
-  /// Selects the first part of the object (first part of the first group if
-  /// the object has groups). Used by the START button when no part is selected.
-  void _selectFirstPart() {
-    if (!mounted) {
-      return;
-    }
-    final parts = widget.object.parts;
-    if (parts.isEmpty) {
-      return;
-    }
-    setState(() => _selectedPart = parts.first);
-  }
-
   /// Plays the part's video clip in a dialog.
   void _playPartVideo(ARObjectPartMedia media) {
     _disposeVideoController();
@@ -626,14 +866,6 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     );
   }
 
-  void _disposeVideoController() {
-    final controller = _videoController;
-    _videoController = null;
-    if (controller != null) {
-      unawaited(controller.dispose());
-    }
-  }
-
   // ---- Projection ------------------------------------------------------------
 
   /// Resets projection state when the session is (re)started or the object is
@@ -642,8 +874,12 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     _projectionResult = null;
     _nativeProjectionResult = null;
     _projectionMode = 'approx';
+    _projectionDiameterPx = null;
     _smoothedScreenPosition = null;
     _smoothedScale = 1.0;
+    _debugAnchorPos = null;
+    _debugModelPos = null;
+    _debugInfo = '';
   }
 
   /// ~30 Hz tick: fetch the camera pose, project the model position, and smooth
@@ -664,6 +900,12 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
   ///
   /// Tries the plugin's native worldToScreen first (real camera intrinsics),
   /// then falls back to the approximate projection, then to fixed layout.
+  ///
+  /// The model position includes [ARObject.arCenterOffset] applied scaled and
+  /// rotated like the model, so fly-out cards and connector lines target the
+  /// model's visual center rather than its origin. Native worldToScreen results
+  /// are returned in logical pixels (Android divides by display density; iOS
+  /// already reports points).
   Future<void> _fetchAndProject() async {
     _fetchingCameraPose = true;
     try {
@@ -673,117 +915,204 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
       }
 
       // Model world position = anchor world position + node's anchor-relative
-      // offset (updated by pan gestures via _syncNodeTransform).
+      // offset (updated by pan gestures via _syncNodeTransform), plus
+      // arCenterOffset applied scaled and rotated like the model.
       final anchorPosition = _anchor!.transformation.getTranslation();
       final nodeOffset = _node!.transform.getTranslation();
+      final currentScale = widget.object.arScale * _scaleSteps[_scaleIndex];
+      final offsetLocal = Vector3(
+        widget.object.arCenterOffset.x * currentScale,
+        widget.object.arCenterOffset.y * currentScale,
+        widget.object.arCenterOffset.z * currentScale,
+      );
+      // Rotate the local offset by the node's rotation (columns 0-2 of the
+      // transform matrix, ignoring translation).
+      final c0 = _node!.transform.getColumn(0);
+      final c1 = _node!.transform.getColumn(1);
+      final c2 = _node!.transform.getColumn(2);
+      final offsetWorld = Vector3(
+        c0.x * offsetLocal.x + c1.x * offsetLocal.y + c2.x * offsetLocal.z,
+        c0.y * offsetLocal.x + c1.y * offsetLocal.y + c2.y * offsetLocal.z,
+        c0.z * offsetLocal.x + c1.z * offsetLocal.y + c2.z * offsetLocal.z,
+      );
       final modelPosition = Vector3(
-        anchorPosition.x + nodeOffset.x,
-        anchorPosition.y + nodeOffset.y,
-        anchorPosition.z + nodeOffset.z,
+        anchorPosition.x + nodeOffset.x + offsetWorld.x,
+        anchorPosition.y + nodeOffset.y + offsetWorld.y,
+        anchorPosition.z + nodeOffset.z + offsetWorld.z,
       );
 
-      // ---- Try native projection first ----
-      Map<String, dynamic>? nativeResult;
-      try {
-        nativeResult = await sessionManager.getWorldToScreen(modelPosition);
-      } catch (_) {
-        nativeResult = null;
-      }
+      // World half-width of the model at current scale (arScale × zoom step).
+      final halfWidthWorld =
+          _defaultModelHalfWidth * widget.object.arScale * _scaleSteps[_scaleIndex];
 
+      // ---- Try native projection first (center point) ----
+      Map<String, dynamic>? nativeCenter;
+      try {
+        nativeCenter = await sessionManager.getWorldToScreen(modelPosition);
+      } catch (_) {
+        nativeCenter = null;
+      }
       if (!mounted) {
         return;
       }
 
-      if (nativeResult != null &&
-          nativeResult['visible'] == true &&
-          nativeResult['x'] != null &&
-          nativeResult['y'] != null) {
-        final screenX = (nativeResult['x'] as num).toDouble();
-        final screenY = (nativeResult['y'] as num).toDouble();
-        final depth = (nativeResult['depth'] as num?)?.toDouble() ?? 0.0;
-        final distance = depth.clamp(0.05, 200.0);
-        final scale = (1.6 / distance).clamp(0.55, 1.8);
-
-        final smoothedOffset = _smoothedScreenPosition == null
-            ? Offset(screenX, screenY)
-            : Offset(
-                _smoothedScreenPosition!.dx +
-                    (screenX - _smoothedScreenPosition!.dx) * 0.25,
-                _smoothedScreenPosition!.dy +
-                    (screenY - _smoothedScreenPosition!.dy) * 0.25,
-              );
-        final smoothedScale =
-            _smoothedScale + (scale - _smoothedScale) * 0.25;
-
-        setState(() {
-          _projectionMode = 'native';
-          _nativeProjectionResult = nativeResult;
-          _projectionResult = ArProjectionResult(
-            screenPosition: smoothedOffset,
-            isVisible: true,
-            distance: distance,
-            isBehindCamera: false,
-            scale: smoothedScale,
-          );
-          _smoothedScreenPosition = smoothedOffset;
-          _smoothedScale = smoothedScale;
-        });
-        return;
+      Offset? centerScreen;
+      double distance = 0.0;
+      double scale = 1.0;
+      if (nativeCenter != null &&
+          nativeCenter['visible'] == true &&
+          nativeCenter['x'] != null &&
+          nativeCenter['y'] != null) {
+        centerScreen = Offset(
+          (nativeCenter['x'] as num).toDouble(),
+          (nativeCenter['y'] as num).toDouble(),
+        );
+        distance = (nativeCenter['depth'] as num?)?.toDouble() ?? 0.0;
+        scale = (1.6 / distance).clamp(0.55, 1.8);
+        _projectionMode = 'native';
+        _nativeProjectionResult = nativeCenter;
       }
 
-      // ---- Fall back to approximate projection ----
-      Matrix4? cameraPose;
-      try {
-        cameraPose = await sessionManager.getCameraPose();
-      } catch (_) {
-        cameraPose = null;
-      }
-      if (!mounted || cameraPose == null) {
-        _setProjectionInvalid();
-        return;
-      }
-
-      // getCameraPose() returns camera→world (column-major). Invert to get
-      // world→camera.
-      final viewMatrix = Matrix4.inverted(cameraPose);
-
-      final size = MediaQuery.sizeOf(context);
-      final result = ArProjection.project(
-        modelPosition,
-        viewMatrix: viewMatrix,
-        size: size,
-      );
-
-      if (!mounted) {
-        return;
-      }
-
-      if (!result.isVisible ||
-          result.screenPosition.dx.isNaN ||
-          result.screenPosition.dy.isNaN) {
-        _setProjectionInvalid();
-        return;
-      }
-
-      // Low-pass filter for smooth movement.
-      final alpha = 0.25;
-      final smoothedOffset = _smoothedScreenPosition == null
-          ? result.screenPosition
-          : Offset(
-              _smoothedScreenPosition!.dx +
-                  (result.screenPosition.dx - _smoothedScreenPosition!.dx) *
-                      alpha,
-              _smoothedScreenPosition!.dy +
-                  (result.screenPosition.dy - _smoothedScreenPosition!.dy) *
-                      alpha,
-            );
-      final smoothedScale =
-          _smoothedScale + (result.scale - _smoothedScale) * alpha;
-
-      setState(() {
+      // ---- Fall back to approximate projection (center point) ----
+      if (centerScreen == null) {
+        Matrix4? cameraPose;
+        try {
+          cameraPose = await sessionManager.getCameraPose();
+        } catch (_) {
+          cameraPose = null;
+        }
+        if (!mounted || cameraPose == null) {
+          _setProjectionInvalid();
+          return;
+        }
+        // getCameraPose() returns camera→world (column-major). Invert to get
+        // world→camera.
+        final viewMatrix = Matrix4.inverted(cameraPose);
+        final size = MediaQuery.sizeOf(context);
+        final result = ArProjection.project(
+          modelPosition,
+          viewMatrix: viewMatrix,
+          size: size,
+        );
+        if (!mounted) {
+          return;
+        }
+        if (!result.isVisible ||
+            result.screenPosition.dx.isNaN ||
+            result.screenPosition.dy.isNaN) {
+          _setProjectionInvalid();
+          return;
+        }
+        centerScreen = result.screenPosition;
+        distance = result.distance;
+        scale = result.scale;
         _projectionMode = 'approx';
         _nativeProjectionResult = null;
-        _projectionResult = result;
+      }
+
+      // ---- Projected on-screen diameter (center + half-width offset) ----
+      double? diameterPx;
+      final offsetPosition = Vector3(
+        modelPosition.x + halfWidthWorld,
+        modelPosition.y,
+        modelPosition.z,
+      );
+      Offset? offsetScreen;
+      if (_projectionMode == 'native') {
+        Map<String, dynamic>? nativeOffset;
+        try {
+          nativeOffset = await sessionManager.getWorldToScreen(offsetPosition);
+        } catch (_) {
+          nativeOffset = null;
+        }
+        if (!mounted) {
+          return;
+        }
+        if (nativeOffset != null &&
+            nativeOffset['visible'] == true &&
+            nativeOffset['x'] != null &&
+            nativeOffset['y'] != null) {
+          offsetScreen = Offset(
+            (nativeOffset['x'] as num).toDouble(),
+            (nativeOffset['y'] as num).toDouble(),
+          );
+        }
+      } else {
+        // Approx: re-fetch camera pose and project the offset point.
+        Matrix4? cameraPose;
+        try {
+          cameraPose = await sessionManager.getCameraPose();
+        } catch (_) {
+          cameraPose = null;
+        }
+        if (!mounted || cameraPose == null) {
+          _setProjectionInvalid();
+          return;
+        }
+        final viewMatrix = Matrix4.inverted(cameraPose);
+        final size = MediaQuery.sizeOf(context);
+        final offsetResult = ArProjection.project(
+          offsetPosition,
+          viewMatrix: viewMatrix,
+          size: size,
+        );
+        if (!mounted) {
+          return;
+        }
+        if (offsetResult.isVisible) {
+          offsetScreen = offsetResult.screenPosition;
+        }
+      }
+
+      if (offsetScreen != null) {
+        diameterPx = (offsetScreen.dx - centerScreen!.dx).abs() * 2.0;
+      } else {
+        // Estimate from scale when the offset point is not visible.
+        diameterPx = 2.0 * halfWidthWorld * 300.0 * scale;
+      }
+
+      if (!mounted) {
+        return;
+      }
+
+      // Low-pass filter for smooth movement. Blend factor 0.35; snap to target
+      // if the jump is large (>50 px) so the point doesn't lag behind the model.
+      final alpha = 0.35;
+      final snapThreshold = 50.0;
+      final jumped = _smoothedScreenPosition == null ||
+          (centerScreen! - _smoothedScreenPosition!).distance > snapThreshold;
+      final smoothedOffset = _smoothedScreenPosition == null || jumped
+          ? centerScreen!
+          : Offset(
+              _smoothedScreenPosition!.dx +
+                  (centerScreen!.dx - _smoothedScreenPosition!.dx) * alpha,
+              _smoothedScreenPosition!.dy +
+                  (centerScreen!.dy - _smoothedScreenPosition!.dy) * alpha,
+            );
+      final smoothedScale = _smoothedScale + (scale - _smoothedScale) * alpha;
+
+      // Store raw positions for the debug overlay.
+      _debugAnchorPos = centerScreen;
+      _debugModelPos = centerScreen;
+
+      // Build debug info string.
+      final size = MediaQuery.sizeOf(context);
+      final dpr = window.devicePixelRatio;
+      _debugInfo =
+          'mode=${_projectionMode} | world=(${modelPosition.x.toStringAsFixed(2)},${modelPosition.y.toStringAsFixed(2)},${modelPosition.z.toStringAsFixed(2)})m | '
+          'screen=(${smoothedOffset.dx.toInt()},${smoothedOffset.dy.toInt()})px | '
+          'view=${size.width.toInt()}x${size.height.toInt()} | dpr=${dpr.toStringAsFixed(1)} | '
+          'fov=${ArProjection.fovDegrees.toInt()}° | aspect=${(size.width / size.height).toStringAsFixed(2)}';
+
+      setState(() {
+        _projectionResult = ArProjectionResult(
+          screenPosition: smoothedOffset,
+          isVisible: true,
+          distance: distance,
+          isBehindCamera: false,
+          scale: smoothedScale,
+        );
+        _projectionDiameterPx = diameterPx;
         _smoothedScreenPosition = smoothedOffset;
         _smoothedScale = smoothedScale;
       });
@@ -1004,6 +1333,8 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
       _scaleIndex = _defaultScaleIndex;
       _selectPart(null);
       _resetProjection();
+      // Hide all glTF animations on (re-)placement.
+      unawaited(_hideAllGlbAnimations());
     });
   }
 
@@ -1048,6 +1379,8 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     _disposeVideoController();
     _selectPart(null);
     _resetProjection();
+    // Hide all glTF animations on reset.
+    unawaited(_hideAllGlbAnimations());
     setState(() {
       _node = null;
       _anchor = null;
@@ -1206,18 +1539,6 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
             child: ListView(
               scrollDirection: Axis.horizontal,
               children: [
-                // ---- START / overview button ----
-                _StartButton(
-                  isSelected: _selectedPart == null,
-                  onTap: () {
-                    if (_selectedPart == null) {
-                      _selectFirstPart();
-                    } else {
-                      _selectPart(null);
-                    }
-                  },
-                ),
-                const SizedBox(width: 12),
                 // ---- One button per visible part ----
                 ...visibleParts.map(
                   (part) => Padding(
@@ -1267,255 +1588,166 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
   /// use a default of 0.3 m unless overridden by arTargetSize (not implemented).
   static const double _defaultModelHalfWidth = 0.3;
 
-  /// Floating info + media cards for the selected part, positioned beside the
-  /// placed 3D model using projected screen coordinates.
+  /// Minimum width (logical px) for the compact floating image (single image,
+  /// panelMode "floating" without media.images).
+  static const double _minFloatingImageWidth = 80.0;
+  /// Maximum width of the compact floating image as a fraction of screen width.
+  static const double _maxFloatingImageWidthFraction = 0.45;
+
+  /// Floating info + media panels for the selected part.
   ///
-  /// Cards are small (150-170 px wide) and float to the left/right of the
-  /// model, following it as the phone moves. If one side lacks room, both
-  /// cards stack on the side with more space. Cards never leave the screen
-  /// and never overlap the top bar, part selector, zoom control, or bottom
-  /// bar. When the model is off-screen or behind the camera, cards fade out.
+  /// Dispatches to either [panelMode] == "floating" (callout image cards
+  /// anchored beside the 3D model) or the default "fixed" layout (info card
+  /// and media card stacked at a fixed position on the phone screen).
   Widget _buildFloatingPanels(BuildContext context) {
     final part = _selectedPart!;
     final media = part.media;
-    final hasMedia = media != null;
+    final panelMode = part.panelMode;
 
-    final size = MediaQuery.sizeOf(context);
-    final result = _projectionResult;
-    final useProjection = result?.isVisible == true;
-
-    // Determine the model's screen center and on-screen radius.
-    Offset? centerPos;
-    double? screenRadius;
-    if (useProjection) {
-      centerPos = _smoothedScreenPosition ?? result!.screenPosition;
-      // Estimate on-screen radius from model half-width and projection scale.
-      // At scale 1.0 (reference distance 1.6m), a 0.3m half-width object
-      // appears roughly 90px in radius on a typical phone screen.
-      final projectedScale = result!.scale;
-      screenRadius = _defaultModelHalfWidth * 300.0 * projectedScale;
+    // If the part has glTF animation and the animation is active, show
+    // nothing — the GLB animation drives the visual.
+    if (part.glbAnimation != null && _animatingPart?.id == part.id) {
+      return const SizedBox.shrink();
     }
 
-    final isVisible = useProjection && centerPos != null;
-
-    // Card dimensions (logical pixels), clamped to 42% of screen width.
-    final maxCardWidth = (size.width * 0.42).clamp(150.0, 170.0);
-    final cardWidth = maxCardWidth.clamp(150.0, 170.0);
-    final cardGap = 12.0;
-
-    // Distance-based scale, clamped 0.8x-1.1x.
-    double distanceScale = 1.0;
-    if (result != null && result.distance > 0) {
-      distanceScale = (1.6 / result.distance).clamp(0.8, 1.1);
+    // If the part has glTF animation but it failed (fallback), show the
+    // existing Flutter floating image card.
+    if (part.glbAnimation != null && _glbFallbackPart?.id == part.id) {
+      return _buildFloatingImageFallback(context, part, media);
     }
-    final combinedScale = useProjection ? (_smoothedScale * distanceScale) : 1.0;
 
-    // Compute card positions: info to the left, media to the right.
-    final radius = screenRadius ?? 0.0;
-    final cx = centerPos?.dx ?? size.width / 2;
-    final cy = centerPos?.dy ?? size.height / 2;
+    // If the part has glTF animation but is not currently animating (e.g.
+    // hidden state), show nothing.
+    if (part.glbAnimation != null) {
+      return const SizedBox.shrink();
+    }
 
-    // Left card center x, right card center x.
-    final infoCenterX = cx - (radius + cardWidth / 2 + cardGap);
-    final mediaCenterX = cx + (radius + cardWidth / 2 + cardGap);
-
-    // Check available room on each side.
-    final leftRoom = infoCenterX - cardWidth / 2;
-    final rightRoom = size.width - (mediaCenterX + cardWidth / 2);
-
-    // Vertical center: keep cards around the model's screen Y.
-    final cardCenterY = cy;
-
-    // Decide layout: side-by-side if both sides have room, otherwise stack
-    // on the side with more room.
-    final bool sideBySide = leftRoom >= 0 && rightRoom >= 0;
-
-    final List<Widget> cardWidgets = [];
-
-    // Info card (always shown).
-    final infoVisible = isVisible;
-    cardWidgets.add(
-      _buildFloatingCard(
-        context: context,
-        child: FloatingInfoCard(
-          key: ValueKey(part.id),
+    switch (panelMode) {
+      case 'floating':
+        return _CalloutPanels(
           part: part,
-          visible: infoVisible,
-          onClose: () => _selectPart(null),
-          onSeeMore: part.details != null && part.details!.isNotEmpty
-              ? () => _openPartDetail(part)
-              : null,
-        ),
-        centerX: sideBySide ? infoCenterX : (leftRoom >= rightRoom ? infoCenterX : mediaCenterX),
-        centerY: cardCenterY,
-        cardWidth: cardWidth,
-        combinedScale: combinedScale,
-        isVisible: infoVisible,
-        side: sideBySide ? CardSide.left : (leftRoom >= rightRoom ? CardSide.left : CardSide.right),
-        stackIndex: 0,
-      ),
-    );
+          images: _calloutImages(media),
+          modelCenter: _smoothedScreenPosition ?? _projectionResult?.screenPosition,
+          diameterPx: _projectionDiameterPx,
+          isExiting: false,
+          size: MediaQuery.sizeOf(context),
+          onExitComplete: _onCalloutExitComplete,
+          onImageTap: (index) => _openCalloutViewer(context, index, _calloutImages(media)),
+        );
+      case 'fixed':
+      default:
+        return _buildFixedPanelStack(context, part, media);
+    }
+  }
 
-    // Media card (shown only if part has media).
-    if (hasMedia) {
-      if (media.type == 'image') {
-        // Plain 2D image floating beside the model, scaled with object scale.
-        final objectScale = widget.object.arScale * _scaleSteps[_scaleIndex];
-        final imageWidth = (cardWidth * objectScale).clamp(60.0, 500.0);
-        cardWidgets.add(
-          _buildFloatingImageCard(
-            context: context,
-            media: media,
-            visible: isVisible,
-            onTap: () => _openImageViewer(context, media.image ?? '', media.title),
-            centerX: sideBySide
-                ? mediaCenterX
-                : (leftRoom >= rightRoom ? infoCenterX : mediaCenterX),
-            centerY: cardCenterY,
-            cardWidth: imageWidth,
-            combinedScale: combinedScale,
-            isVisible: isVisible,
-          ),
-        );
-      } else {
-        cardWidgets.add(
-          _buildFloatingCard(
-            context: context,
-            child: MediaCard(
-              key: ValueKey(media.title),
-              media: media,
-              visible: isVisible,
-              onPlay: () => _playPartVideo(media),
-            ),
-            centerX: sideBySide
-                ? mediaCenterX
-                : (leftRoom >= rightRoom ? infoCenterX : mediaCenterX),
-            centerY: cardCenterY,
-            cardWidth: cardWidth,
-            combinedScale: combinedScale,
-            isVisible: isVisible,
-            side: sideBySide
-                ? CardSide.right
-                : (leftRoom >= rightRoom ? CardSide.left : CardSide.right),
-            stackIndex: 1,
-          ),
-        );
-      }
+  /// Returns the list of image asset paths for callout display.
+  /// Falls back to [media.image] as a single item when [media.images] is
+  /// absent or empty.
+  List<String> _calloutImages(ARObjectPartMedia? media) {
+    if (media == null) return <String>[];
+    if (media.images != null && media.images!.isNotEmpty) {
+      return List<String>.from(media.images!);
+    }
+    if (media.image != null && media.image!.isNotEmpty) {
+      return [media.image!];
+    }
+    return <String>[];
+  }
+
+  /// Fallback floating image card for a glTF-animated part whose animation
+  /// could not be played. Shows the existing callout image panel around the
+  /// model.
+  Widget _buildFloatingImageFallback(
+    BuildContext context,
+    ARObjectPart part,
+    ARObjectPartMedia? media,
+  ) {
+    return _CalloutPanels(
+      part: part,
+      images: _calloutImages(media),
+      modelCenter: _smoothedScreenPosition ?? _projectionResult?.screenPosition,
+      diameterPx: _projectionDiameterPx,
+      isExiting: false,
+      size: MediaQuery.sizeOf(context),
+      onExitComplete: _onCalloutExitComplete,
+      onImageTap: (index) => _openCalloutViewer(context, index, _calloutImages(media)),
+    );
+  }
+
+  /// Fixed mode: info card and media card stacked at a fixed position on the
+  /// phone screen, not anchored to the AR model. The cards are full-width
+  /// (screen width minus 24 px margins), stacked without overlap (info card on
+  /// top, media card below) between the bottom of the selector bar and the top
+  /// of the zoom control/bottom bar. If vertical space is tight, the media
+  /// card height shrinks first; if the stack is still too tall it becomes
+  /// vertically scrollable. The cards never overlap the top bar, the selector,
+  /// the zoom control or the bottom bar.
+  Widget _buildFixedPanelStack(
+    BuildContext context,
+    ARObjectPart part,
+    ARObjectPartMedia? media,
+  ) {
+    final size = MediaQuery.sizeOf(context);
+    final topBarHeight = 60.0;
+    final partSelectorHeight = 140.0; // group pills + part buttons row
+    final bottomReserve = 140.0; // zoom control + bottom tool buttons
+    final cardsTop = topBarHeight + partSelectorHeight + 16.0;
+    final cardWidth = size.width - 24.0;
+    final availableHeight =
+        (size.height - cardsTop - bottomReserve).clamp(200.0, size.height);
+
+    final children = <Widget>[
+      FloatingInfoCard(
+        key: const ValueKey('fixed-info'),
+        part: part,
+        visible: true,
+        width: cardWidth,
+        onClose: () => _selectPart(null),
+        onSeeMore: part.details != null && part.details!.isNotEmpty
+            ? () => _openPartDetail(part)
+            : null,
+      ),
+    ];
+
+    if (media != null) {
+      children.add(const SizedBox(height: 12));
+      children.add(
+        MediaCard(
+          key: const ValueKey('fixed-media'),
+          media: media,
+          visible: true,
+          width: cardWidth,
+          maxHeight: availableHeight,
+          onPlay: () => _playPartVideo(media),
+        ),
+      );
     }
 
-    return Stack(
-      children: cardWidgets,
-    );
-  }
-
-  /// A positioned, scaled, fading card widget for the floating panels.
-  Widget _buildFloatingCard({
-    required BuildContext context,
-    required Widget child,
-    required double centerX,
-    required double centerY,
-    required double cardWidth,
-    required double combinedScale,
-    required bool isVisible,
-    required CardSide side,
-    required int stackIndex,
-  }) {
-    final size = MediaQuery.sizeOf(context);
-    final halfWidth = cardWidth / 2;
-
-    // Compute left position, clamped so the card never leaves the screen.
-    var left = centerX - halfWidth;
-    left = left.clamp(8.0, size.width - halfWidth - 8.0);
-
-    // Compute top position, centered vertically on the model, clamped to
-    // avoid the top bar and bottom controls.
-    var top = centerY - 100; // Approximate half-height; card sizes vary.
-    final topBarHeight = 60.0;
-    final bottomBarHeight = 90.0;
-    top = top.clamp(topBarHeight + 8.0, size.height - bottomBarHeight - 8.0 - 200);
-
     return Positioned(
-      left: left,
-      top: top,
-      child: IgnorePointer(
-        ignoring: !isVisible,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOutCubic,
-          opacity: isVisible ? 1.0 : 0.0,
-          child: AnimatedScale(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOutCubic,
-            scale: combinedScale.clamp(0.5, 1.5),
-            child: child,
+      left: 12.0,
+      top: cardsTop.clamp(0.0, size.height - bottomReserve - 24.0),
+      child: SizedBox(
+        width: cardWidth,
+        height: availableHeight,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: children,
           ),
         ),
       ),
     );
   }
 
-  /// A plain 2D image floating beside the placed 3D model, scaled with the
-  /// object's current scale. Used for image-type media parts
-  /// (calibration, grey_value, srbsnr). No glass card styling — just the
-  /// raw image asset.
-  Widget _buildFloatingImageCard({
-    required BuildContext context,
-    required ARObjectPartMedia media,
-    required bool visible,
-    required VoidCallback onTap,
-    required double centerX,
-    required double centerY,
-    required double cardWidth,
-    required double combinedScale,
-    required bool isVisible,
-  }) {
-    final size = MediaQuery.sizeOf(context);
-    final halfWidth = cardWidth / 2;
-
-    // Compute left position, clamped so the image never leaves the screen.
-    var left = centerX - halfWidth;
-    left = left.clamp(8.0, size.width - halfWidth - 8.0);
-
-    // Compute top position, centered vertically on the model.
-    var top = centerY - cardWidth / 2;
-    final topBarHeight = 60.0;
-    final bottomBarHeight = 90.0;
-    top = top.clamp(topBarHeight + 8.0, size.height - bottomBarHeight - 8.0 - cardWidth);
-
-    return Positioned(
-      left: left,
-      top: top,
-      child: IgnorePointer(
-        ignoring: !isVisible,
-        child: AnimatedOpacity(
-          duration: const Duration(milliseconds: 300),
-          curve: Curves.easeOutCubic,
-          opacity: isVisible ? 1.0 : 0.0,
-          child: AnimatedScale(
-            duration: const Duration(milliseconds: 300),
-            curve: Curves.easeOutCubic,
-            scale: combinedScale.clamp(0.5, 1.5),
-            child: GestureDetector(
-              onTap: onTap,
-              child: Image.asset(
-                media.image ?? '',
-                width: cardWidth,
-                height: cardWidth,
-                fit: BoxFit.contain,
-                errorBuilder: (_, _, _) => Container(
-                  width: cardWidth,
-                  height: cardWidth,
-                  color: AppColors.surfaceHighest,
-                  child: const Icon(
-                    Icons.broken_image_rounded,
-                    color: AppColors.textFaint,
-                    size: 32,
-                  ),
-                ),
-              ),
-            ),
-          ),
-        ),
+  /// Opens the full-screen viewer starting from callout card [index].
+  void _openCalloutViewer(BuildContext context, int index, List<String> images) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.90),
+      builder: (_) => _CalloutViewerDialog(
+        images: images,
+        initialIndex: index,
       ),
     );
   }
@@ -1790,6 +2022,17 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     final distance = result?.distance;
     final nativeResult = _nativeProjectionResult;
 
+    /// The mode to show in the debug indicator: "fixed" when the selected
+    /// part uses static screen-fixed cards, otherwise the active projection
+    /// mode ("native" or "approx") for anchored floating panels.
+    String debugPanelMode() {
+      final part = _selectedPart;
+      if (part == null || part.panelMode != 'floating') {
+        return 'fixed';
+      }
+      return _projectionMode;
+    }
+
     return Positioned(
       left: 8,
       top: 8,
@@ -1816,12 +2059,12 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
                   ),
                 ),
                 Text(
-                  _projectionMode,
+                  debugPanelMode(),
                   style: TextStyle(
                     fontSize: 10,
-                    color: _projectionMode == 'native'
+                    color: debugPanelMode() == 'native'
                         ? AppColors.mint
-                        : _projectionMode == 'approx'
+                        : debugPanelMode() == 'approx'
                             ? AppColors.amber
                             : AppColors.coral,
                     fontWeight: FontWeight.w700,
@@ -1877,6 +2120,140 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     );
   }
 
+  /// Debug overlay (kDebugMode only) showing two crosshairs on the model:
+  /// crosshair A (cyan) = projected anchor/hit pose, crosshair B (yellow) =
+  /// projected model node position (with arCenterOffset). Also shows debug info
+  /// text in the corner.
+  Widget _buildProjectionDebugOverlay(BuildContext context) {
+    if (!kDebugMode) {
+      return const SizedBox.shrink();
+    }
+
+    final anchorPos = _debugAnchorPos;
+    final modelPos = _debugModelPos;
+    final size = MediaQuery.sizeOf(context);
+
+    final children = <Widget>[];
+
+    // Crosshair A (cyan): anchor position.
+    if (anchorPos != null) {
+      children.add(
+        Positioned(
+          left: anchorPos.dx - 6,
+          top: anchorPos.dy - 6,
+          child: Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: Colors.cyan.withValues(alpha: 0.8),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 1.5),
+            ),
+          ),
+        ),
+      );
+      children.add(
+        Positioned(
+          left: anchorPos.dx - 40,
+          top: anchorPos.dy - 20,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: const Text(
+              'A: anchor',
+              style: TextStyle(
+                color: Colors.cyan,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Crosshair B (yellow): model position.
+    if (modelPos != null) {
+      children.add(
+        Positioned(
+          left: modelPos.dx - 6,
+          top: modelPos.dy - 6,
+          child: Container(
+            width: 12,
+            height: 12,
+            decoration: BoxDecoration(
+              color: Colors.amber.withValues(alpha: 0.8),
+              shape: BoxShape.circle,
+              border: Border.all(color: Colors.white, width: 1.5),
+            ),
+          ),
+        ),
+      );
+      children.add(
+        Positioned(
+          left: modelPos.dx + 8,
+          top: modelPos.dy - 20,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.7),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: const Text(
+              'B: model',
+              style: TextStyle(
+                color: Colors.amber,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                fontFamily: 'monospace',
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    // Debug info text in top-left corner.
+    if (_debugInfo.isNotEmpty) {
+      children.add(
+        Positioned(
+          left: 8,
+          top: 8,
+          child: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 6),
+            decoration: BoxDecoration(
+              color: Colors.black.withValues(alpha: 0.6),
+              borderRadius: BorderRadius.circular(6),
+              border: Border.all(color: Colors.white.withValues(alpha: 0.2)),
+            ),
+            child: Text(
+              _debugInfo,
+              style: const TextStyle(
+                fontSize: 9,
+                color: Colors.white,
+                fontWeight: FontWeight.w600,
+                fontFamily: 'monospace',
+                height: 1.3,
+              ),
+            ),
+          ),
+        ),
+      );
+    }
+
+    if (children.isEmpty) {
+      return const SizedBox.shrink();
+    }
+
+    return Stack(
+      children: children,
+    );
+  }
+
   // ---- Build -----------------------------------------------------------------
 
   @override
@@ -1921,12 +2298,24 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
         Positioned.fill(child: _buildLiveOverlay(context)),
         if (_selectedPart != null && _node != null)
           _buildFloatingPanels(context),
+        if (_exitingPart != null && _node != null)
+          _CalloutPanels(
+            part: _exitingPart!,
+            images: _calloutImages(_exitingMedia!),
+            modelCenter: _smoothedScreenPosition ?? _projectionResult?.screenPosition,
+            diameterPx: _projectionDiameterPx,
+            isExiting: true,
+            size: MediaQuery.sizeOf(context),
+            onExitComplete: _onCalloutExitComplete,
+            onImageTap: (index) {},
+          ),
         if (_selectedPart != null && _node != null)
           _buildAnchorIndicator(context),
         if (_debugFovOverlay) _buildDebugFovOverlay(context),
         if (_debugPlacementOverlay && _node != null)
           _buildDebugPlacementOverlay(context),
         _buildDebugModeIndicator(context),
+        _buildProjectionDebugOverlay(context),
       ],
     );
   }
@@ -2400,10 +2789,6 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
   }
 }
 
-/// Full-screen pinch-to-zoom viewer for a manual image.
-///
-/// Uses [InteractiveViewer] for pan / zoom / double-tap-to-zoom. A close
-/// button dismisses the dialog; the part title is shown in the header.
 /// Full-screen pinch-to-zoom viewer for a manual image.
 ///
 /// Uses [InteractiveViewer] for pan / zoom / double-tap-to-zoom. A close
@@ -3140,7 +3525,7 @@ class _PartVideoDialogState extends State<_PartVideoDialog> {
 
 /// A single circular button in the AR part selector bar.
 ///
-/// Mirrors [PartSelectorBar._PartButton] but lives here so r_screen.dart
+/// Mirrors [PartSelectorBar._PartButton] but lives here so ar_screen.dart
 /// is self-contained. The selected button carries a mint fill and ring;
 /// unselected buttons are subtler.
 class _PartButton extends StatelessWidget {
@@ -3227,88 +3612,482 @@ class _PartButton extends StatelessWidget {
   }
 }
 
-
-/// A larger, accent-colored START button for the part selector bar.
-///
-/// Visually distinct from the part buttons: slightly bigger (64x64), coral
-/// accent ring/fill, and a bold label. Tapping it when no part is selected
-/// selects the first part of the object; tapping it when a part is selected
-/// deselects that part.
-class _StartButton extends StatelessWidget {
-  const _StartButton({
-    required this.isSelected,
+/// One callout card: image only, BoxFit.contain, no border, no background,
+/// no X, no text. Animated in/out with scale, opacity, position and tilt.
+class _CalloutCard extends StatelessWidget {
+  const _CalloutCard({
+    required this.image,
+    required this.slot,
+    required this.showProgress, // 0 (hidden) -> 1 (fully shown)
+    required this.cardWidth,
+    required this.size,
+    required this.isTappable,
     required this.onTap,
   });
 
-  final bool isSelected;
+  final String image;
+  final _CalloutSlot slot;
+  final double showProgress;
+  final double cardWidth;
+  final Size size;
+  final bool isTappable;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
-    final fill = isSelected
-        ? AppColors.coral.withValues(alpha: 0.22)
-        : Colors.white.withValues(alpha: 0.05);
-    final ring = isSelected
-        ? AppColors.coral
-        : Colors.white.withValues(alpha: 0.08);
-    final iconColor = isSelected
-        ? const Color(0xFF04231F)
-        : Colors.white.withValues(alpha: 0.75);
-    final labelColor = isSelected
-        ? AppColors.coral
-        : AppColors.textMuted;
+    final tiltSign = slot == _CalloutSlot.left || slot == _CalloutSlot.topLeft
+        ? -1.0
+        : 1.0;
+    final tilt = Curves.easeOutCubic.transform(1.0 - showProgress) *
+        _ArScreenState._calloutTiltAngle *
+        tiltSign;
+    final opacity = Curves.easeOutCubic.transform(showProgress);
+    final scale = 0.15 + (1.0 - 0.15) * Curves.easeOutCubic.transform(showProgress);
 
-    return Semantics(
-      button: true,
-      label: '${isSelected ? 'Selected' : 'Select'} START',
-      child: Tooltip(
-        message: 'START',
-        child: GestureDetector(
-          onTap: onTap,
-          child: AnimatedContainer(
-            duration: const Duration(milliseconds: 200),
-            curve: Curves.easeOutCubic,
-            width: 64,
-            height: 64,
-            decoration: BoxDecoration(
-              color: fill,
-              shape: BoxShape.circle,
-              border: Border.all(
-                color: ring,
-                width: isSelected ? 3 : 1,
-              ),
-              boxShadow: isSelected
-                  ? [
-                      BoxShadow(
-                        color: AppColors.coral.withValues(alpha: 0.3),
-                        blurRadius: 16,
-                        offset: const Offset(0, 6),
-                      ),
-                    ]
-                  : null,
+    return Transform(
+      transform: Matrix4.identity()
+        ..setEntry(3, 2, 0.001)
+        ..rotateY(tilt * (1.0 - showProgress)),
+      alignment: Alignment.center,
+      child: Opacity(
+        opacity: opacity,
+        child: Transform.scale(
+          scale: scale,
+          child: GestureDetector(
+            onTap: isTappable ? onTap : null,
+            child: Image.asset(
+              image,
+              width: cardWidth,
+              fit: BoxFit.contain,
+              errorBuilder: (_, _, _) => const SizedBox.shrink(),
             ),
-            child: Column(
-              mainAxisAlignment: MainAxisAlignment.center,
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Connector lines drawn in one layer under the cards, recomputed every frame.
+class _CalloutLines extends CustomPainter {
+  const _CalloutLines({
+    required this.modelAnchors,
+    required this.cardEdges,
+    required this.progresses,
+  });
+
+  final List<Offset> modelAnchors;
+  final List<Offset> cardEdges;
+  final List<double> progresses;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final linePaint = Paint()
+      ..color = Colors.white.withValues(alpha: _ArScreenState._calloutLineOpacity)
+      ..strokeWidth = _ArScreenState._calloutLineWidth;
+    final dotPaint = Paint()
+      ..color = Colors.white.withValues(alpha: 0.90);
+
+    for (int i = 0; i < modelAnchors.length; i++) {
+      final model = modelAnchors[i];
+      final card = cardEdges[i];
+      final progress = progresses[i];
+      final end = Offset.lerp(
+        model,
+        card,
+        Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0)),
+      )!;
+      canvas.drawLine(model, end, linePaint);
+      canvas.drawCircle(model, _ArScreenState._calloutDotRadius, dotPaint);
+    }
+  }
+
+  @override
+  bool shouldRepaint(_CalloutLines old) {
+    return old.modelAnchors != modelAnchors ||
+        old.cardEdges != cardEdges ||
+        old.progresses != progresses;
+  }
+}
+
+/// Manages all callout cards for one part: staggered entrance/exit, idle
+/// motion, connector lines, and tap handling.
+class _CalloutPanels extends StatefulWidget {
+  const _CalloutPanels({
+    required this.part,
+    required this.images,
+    required this.modelCenter,
+    required this.diameterPx,
+    required this.isExiting,
+    required this.size,
+    required this.onExitComplete,
+    required this.onImageTap,
+  });
+
+  final ARObjectPart part;
+  final List<String> images;
+  final Offset? modelCenter;
+  final double? diameterPx;
+  final bool isExiting;
+  final Size size;
+  final VoidCallback onExitComplete;
+  final ValueChanged<int> onImageTap;
+
+  @override
+  State<_CalloutPanels> createState() => _CalloutPanelsState();
+}
+
+class _CalloutPanelsState extends State<_CalloutPanels>
+    with TickerProviderStateMixin {
+  late List<AnimationController> _showControllers;
+  late List<AnimationController> _lineControllers;
+  late AnimationController _idleController;
+  bool _disposed = false;
+  bool _exitCompleteSent = false;
+
+  int get _count => widget.images.length;
+
+  @override
+  void initState() {
+    super.initState();
+    final entryDuration = widget.isExiting
+        ? _ArScreenState._calloutExitDuration
+        : _ArScreenState._calloutEntranceDuration;
+    _showControllers = List.generate(_count, (i) {
+      return AnimationController(
+        duration: entryDuration,
+        vsync: this,
+        value: widget.isExiting ? 1.0 : 0.0,
+      );
+    });
+    _lineControllers = List.generate(_count, (_) {
+      return AnimationController(
+        duration: _ArScreenState._calloutLineDuration,
+        vsync: this,
+        value: 0.0,
+      );
+    });
+    _idleController = AnimationController(
+      duration: Duration(seconds: _ArScreenState._calloutIdlePeriodSeconds.round()),
+      vsync: this,
+    )..repeat(reverse: true);
+
+    if (widget.isExiting) {
+      _startExit();
+    } else {
+      _startEntrance();
+    }
+  }
+
+  void _startEntrance() {
+    for (int i = 0; i < _count; i++) {
+      Future.delayed(Duration(milliseconds: i * _ArScreenState._calloutEntranceStaggerMs), () {
+        if (_disposed) return;
+        _showControllers[i].forward().then((_) {
+          if (_disposed) return;
+          _lineControllers[i].forward();
+        });
+      });
+    }
+  }
+
+  void _startExit() {
+    // Lines retract immediately.
+    for (int i = 0; i < _count; i++) {
+      _lineControllers[i].reverse();
+    }
+    // Cards fly back in reverse order with stagger.
+    for (int i = 0; i < _count; i++) {
+      final reverseIndex = _count - 1 - i;
+      Future.delayed(Duration(milliseconds: i * _ArScreenState._calloutExitStaggerMs), () {
+        if (_disposed) return;
+        _showControllers[reverseIndex].reverse().then((_) {
+          if (_disposed) return;
+          if (reverseIndex == 0 && !_exitCompleteSent) {
+            _exitCompleteSent = true;
+            widget.onExitComplete();
+          }
+        });
+      });
+    }
+  }
+
+  @override
+  void didUpdateWidget(_CalloutPanels oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (!widget.isExiting && oldWidget.isExiting && !_exitCompleteSent) {
+      _startEntrance();
+    }
+  }
+
+  @override
+  void dispose() {
+    _disposed = true;
+    for (final c in _showControllers) c.dispose();
+    for (final c in _lineControllers) c.dispose();
+    _idleController.dispose();
+    super.dispose();
+  }
+
+  double _progress(int i) => _showControllers[i].value;
+
+  bool _isTappable(int i) {
+    if (widget.isExiting) return false;
+    return _showControllers[i].value >= _ArScreenState._calloutTapReadiness;
+  }
+
+  double _cardWidthForSlot(_CalloutSlot slot, Size size) {
+    return _ArScreenState._calloutCardWidth(slot, _count, widget.diameterPx, size);
+  }
+
+  /// Computes card positions, resolving overlaps by pushing cards apart
+  /// along their slot direction, then shrinking all cards if still needed.
+  List<Offset> _computePositions(List<double> widths) {
+    final center = widget.modelCenter;
+    final diameter = widget.diameterPx ?? 0.0;
+    final radius = diameter / 2.0;
+
+    final positions = <Offset>[];
+    for (int i = 0; i < _count; i++) {
+      final slot = _ArScreenState._calloutSlots[i % _ArScreenState._calloutSlots.length];
+      final offset = _ArScreenState._calloutSlotOffset(slot);
+      final progress = _progress(i);
+      final cardWidth = widths[i];
+
+      Offset target;
+      if (center != null && diameter > 0) {
+        target = center + offset * (radius + _ArScreenState._calloutGap + cardWidth / 2.0);
+      } else {
+        // Fallback: vertical stack on the right side.
+        target = Offset(
+          widget.size.width - cardWidth - 16.0,
+          170.0 + i * (cardWidth + 12.0),
+        );
+      }
+
+      // During entrance/exit, lerp between model center and target.
+      final current = Offset.lerp(
+        center ?? Offset(widget.size.width * 0.75, 170.0),
+        target,
+        Curves.easeOutCubic.transform(progress.clamp(0.0, 1.0)),
+      )!;
+
+      // Idle motion when fully shown.
+      if (!widget.isExiting && progress >= 0.95) {
+        final phase = i * 0.7;
+        final idle = sin((_idleController.value + phase) * 2 * pi) *
+            _ArScreenState._calloutIdleAmplitude;
+        positions.add(current + Offset(0, idle));
+      } else {
+        positions.add(current);
+      }
+    }
+
+    // Resolve overlaps by pushing apart along slot direction.
+    final resolved = _resolveOverlaps(positions, widths);
+    return resolved;
+  }
+
+  List<Offset> _resolveOverlaps(List<Offset> positions, List<double> widths) {
+    final result = List<Offset>.from(positions);
+    const minSeparation = 24.0;
+    for (int iter = 0; iter < 4; iter++) {
+      bool moved = false;
+      for (int i = 0; i < result.length; i++) {
+        for (int j = i + 1; j < result.length; j++) {
+          final wi = widths[i] / 2.0;
+          final wj = widths[j] / 2.0;
+          final dx = result[j].dx - result[i].dx;
+          final dy = result[j].dy - result[i].dy;
+          final distSq = dx * dx + dy * dy;
+          final minDist = (wi + wj) / 2.0 + minSeparation;
+          if (distSq < minDist * minDist && distSq > 0) {
+            final dist = sqrt(distSq);
+            final push = (minDist - dist) / 2.0;
+            final pushX = dx / dist * push;
+            final pushY = dy / dist * push;
+            result[i] = Offset(result[i].dx - pushX, result[i].dy - pushY);
+            result[j] = Offset(result[j].dx + pushX, result[j].dy + pushY);
+            moved = true;
+          }
+        }
+      }
+      if (!moved) break;
+    }
+    return result;
+  }
+
+  /// Clamps a position so the card stays fully on screen, clear of UI bars.
+  Offset _clampPosition(Offset pos, double cardWidth, Size size) {
+    final topBarHeight = 60.0;
+    final bottomReserve = 110.0;
+    final cardHeight = cardWidth; // conservative: square
+    final left = pos.dx.clamp(8.0, widget.size.width - cardWidth - 8.0);
+    final top = pos.dy.clamp(
+      topBarHeight + 100.0,
+      widget.size.height - bottomReserve - cardHeight - 16.0,
+    ).clamp(0.0, widget.size.height - cardHeight - 16.0);
+    return Offset(left, top);
+  }
+
+  /// Model anchor points (center offset toward each card).
+  List<Offset> _modelAnchors(List<double> widths, List<Offset> positions) {
+    final anchors = <Offset>[];
+    final center = widget.modelCenter;
+    final diameter = widget.diameterPx ?? 0.0;
+    final radius = diameter / 2.0;
+    for (int i = 0; i < _count; i++) {
+      final slot = _ArScreenState._calloutSlots[i % _ArScreenState._calloutSlots.length];
+      final offset = _ArScreenState._calloutSlotOffset(slot);
+      Offset anchor;
+      if (center != null && diameter > 0) {
+        anchor = center + offset * (radius * _ArScreenState._calloutAnchorRadiusFactor);
+      } else {
+        anchor = Offset(widget.size.width * 0.75, 170.0);
+      }
+      anchors.add(anchor);
+    }
+    return anchors;
+  }
+
+  /// Card edge points nearest to the model.
+  List<Offset> _cardEdges(List<double> widths, List<Offset> positions) {
+    final edges = <Offset>[];
+    for (int i = 0; i < _count; i++) {
+      final slot = _ArScreenState._calloutSlots[i % _ArScreenState._calloutSlots.length];
+      final offset = _ArScreenState._calloutSlotOffset(slot);
+      final pos = positions[i];
+      final cardWidth = widths[i];
+      edges.add(pos - offset * (cardWidth / 2.0));
+    }
+    return edges;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    // Compute card widths first (needed for position computation).
+    final widths = List.generate(_count, (i) => _cardWidthForSlot(
+      _ArScreenState._calloutSlots[i % _ArScreenState._calloutSlots.length],
+      widget.size,
+    ));
+    final positions = _computePositions(widths);
+
+    // Build positioned cards.
+    final cards = <Widget>[];
+    for (int i = 0; i < _count; i++) {
+      final slot = _ArScreenState._calloutSlots[i % _ArScreenState._calloutSlots.length];
+      final cardWidth = widths[i];
+      final pos = _clampPosition(positions[i], cardWidth, widget.size);
+
+      cards.add(
+        Positioned(
+          left: pos.dx,
+          top: pos.dy,
+          width: cardWidth,
+          child: _CalloutCard(
+            image: widget.images[i],
+            slot: slot,
+            showProgress: _progress(i),
+            cardWidth: cardWidth,
+            size: widget.size,
+            isTappable: _isTappable(i),
+            onTap: () => widget.onImageTap(i),
+          ),
+        ),
+      );
+    }
+
+    return SizedBox.expand(
+      child: Stack(
+        children: [
+          // Connector lines under the cards.
+          CustomPaint(
+            painter: _CalloutLines(
+              modelAnchors: _modelAnchors(widths, positions),
+              cardEdges: _cardEdges(widths, positions),
+              progresses: List.generate(_count, (i) => _progress(i)),
+            ),
+          ),
+          // Cards on top.
+          ...cards,
+        ],
+      ),
+    );
+  }
+}
+
+/// Full-screen viewer for one or more callout images with PageView swiping.
+class _CalloutViewerDialog extends StatelessWidget {
+  const _CalloutViewerDialog({
+    required this.images,
+    required this.initialIndex,
+  });
+
+  final List<String> images;
+  final int initialIndex;
+
+  @override
+  Widget build(BuildContext context) {
+    return Dialog(
+      backgroundColor: Colors.transparent,
+      insetPadding: const EdgeInsets.all(16),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 8),
+            child: Row(
               children: [
-                Icon(Icons.home_rounded, size: 22, color: iconColor),
-                const SizedBox(height: 4),
-                Text(
-                  'START',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                  softWrap: false,
-                  style: TextStyle(
-                    fontFamily: AppTheme.bodyFont,
-                    fontSize: 10,
-                    fontWeight: FontWeight.w800,
-                    letterSpacing: 0.6,
-                    color: labelColor,
+                Expanded(
+                  child: Text(
+                    images.length > 1
+                        ? 'Manual images (${initialIndex + 1}/${images.length})'
+                        : images[0],
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: const TextStyle(
+                      fontFamily: AppTheme.displayFont,
+                      fontSize: 16,
+                      fontWeight: FontWeight.w700,
+                      color: AppColors.text,
+                      height: 1.2,
+                    ),
+                  ),
+                ),
+                InkWell(
+                  onTap: () => Navigator.of(context).maybePop(),
+                  child: const Padding(
+                    padding: EdgeInsets.all(8),
+                    child: Icon(
+                      Icons.close_rounded,
+                      color: AppColors.text,
+                      size: 20,
+                    ),
                   ),
                 ),
               ],
             ),
           ),
-        ),
+          Expanded(
+            child: PageView.builder(
+              itemCount: images.length,
+              itemBuilder: (_, i) => Center(
+                child: Image.asset(
+                  images[i],
+                  fit: BoxFit.contain,
+                  errorBuilder: (_, _, _) => Container(
+                    color: AppColors.surfaceHighest,
+                    child: const Icon(
+                      Icons.broken_image_rounded,
+                      color: AppColors.textFaint,
+                      size: 48,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }

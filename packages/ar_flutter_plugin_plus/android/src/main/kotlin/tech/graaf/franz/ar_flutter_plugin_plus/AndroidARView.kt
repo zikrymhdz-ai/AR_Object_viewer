@@ -14,6 +14,7 @@ import android.opengl.GLES20
 import android.opengl.GLSurfaceView
 import android.opengl.Matrix
 import android.util.Log
+import android.view.Choreographer
 import android.view.MotionEvent
 import android.view.TextureView
 import android.view.PixelCopy
@@ -28,6 +29,7 @@ import tech.graaf.franz.ar_flutter_plugin_plus.Serialization.deserializeMatrix4
 import tech.graaf.franz.ar_flutter_plugin_plus.Serialization.serializeAnchor
 import tech.graaf.franz.ar_flutter_plugin_plus.Serialization.serializeHitResult
 import tech.graaf.franz.ar_flutter_plugin_plus.Serialization.serializePose
+import com.google.android.filament.gltfio.Animator
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.loader.FlutterLoader
 import io.flutter.plugin.common.BinaryMessenger
@@ -83,6 +85,13 @@ internal class AndroidARView(
     private lateinit var modelRenderer: ModelRenderer
     private var filamentTextureView: TextureView? = null
 
+    // glTF animation playback state
+    private val animationStartTimes: MutableMap<String, Long> = mutableMapOf()
+    private val animationAnimNames: MutableMap<String, String> = mutableMapOf()
+    private val animationEntityIds: MutableMap<String, Int> = mutableMapOf()
+    private val animationDurations: MutableMap<String, Float> = mutableMapOf()
+    private var animationFrameCallback: Choreographer.FrameCallback? = null
+
     private val sessionManagerChannel = MethodChannel(messenger, "arsession_$id")
     private val objectManagerChannel = MethodChannel(messenger, "arobjects_$id")
     private val anchorManagerChannel = MethodChannel(messenger, "aranchors_$id")
@@ -129,6 +138,10 @@ internal class AndroidARView(
     private val modelIoExecutor = Executors.newFixedThreadPool(2)
     private val imageTrackingExecutor = Executors.newSingleThreadExecutor()
     private var androidModelScaleFactor: Float = 0.33f
+    /// Display density (logical pixels per physical pixel). Used to convert
+    /// worldToScreen physical pixel output to logical pixels matching Flutter's
+    /// coordinate system.
+    private val displayDensity: Float
     // Setting defaults
     private var enableRotation = false
     private var enablePans = false
@@ -328,10 +341,128 @@ internal class AndroidARView(
                                 }
                             }
                         }
+                        "playAnimation" -> {
+                            val nodeName = call.argument<String>("name")
+                            val animName = call.argument<String>("animName")
+                            if (nodeName != null && animName != null) {
+                                val animator = modelRenderer.getAnimator(nodeName)
+                                if (animator != null) {
+                                    // Find animation index by name
+                                    var animIndex = -1
+                                    val count = animator.getAnimationCount()
+                                    for (i in 0 until count) {
+                                        if (animator.getAnimationName(i) == animName) {
+                                            animIndex = i
+                                            break
+                                        }
+                                    }
+                                    if (animIndex >= 0) {
+                                        animationStartTimes[nodeName] = System.nanoTime()
+                                        animationAnimNames[nodeName] = animName
+                                        animationDurations[nodeName] = animator.getAnimationDuration(animIndex)
+                                        result.success(true)
+                                    } else {
+                                        result.success(false)
+                                    }
+                                } else {
+                                    result.success(false)
+                                }
+                            } else {
+                                result.success(false)
+                            }
+                        }
+                        "stopAnimation" -> {
+                            val nodeName = call.argument<String>("name")
+                            if (nodeName != null) {
+                                animationStartTimes.remove(nodeName)
+                                animationAnimNames.remove(nodeName)
+                                animationEntityIds.remove(nodeName)
+                                animationDurations.remove(nodeName)
+                                result.success(true)
+                            } else {
+                                result.success(false)
+                            }
+                        }
+                        "setAnimationTime" -> {
+                            val nodeName = call.argument<String>("name")
+                            val time = call.argument<Double>("time") ?: 0.0
+                            if (nodeName != null) {
+                                // Adjust start time so that current time = desired time
+                                val now = System.nanoTime()
+                                val offsetNs = (time * 1_000_000_000.0).toLong()
+                                animationStartTimes[nodeName] = now - offsetNs
+                                result.success(true)
+                            } else {
+                                result.success(false)
+                            }
+                        }
+                        "getAnimationDuration" -> {
+                            val nodeName = call.argument<String>("name")
+                            val animName = call.argument<String>("animName")
+                            if (nodeName != null && animName != null) {
+                                val animator = modelRenderer.getAnimator(nodeName)
+                                if (animator != null) {
+                                    var animIndex = -1
+                                    val count = animator.getAnimationCount()
+                                    for (i in 0 until count) {
+                                        if (animator.getAnimationName(i) == animName) {
+                                            animIndex = i
+                                            break
+                                        }
+                                    }
+                                    if (animIndex >= 0) {
+                                        result.success(animator.getAnimationDuration(animIndex).toDouble())
+                                    } else {
+                                        result.success(null)
+                                    }
+                                } else {
+                                    result.success(null)
+                                }
+                            } else {
+                                result.success(null)
+                            }
+                        }
+                        "isAnimationSupported" -> {
+                            result.success(true)
+                        }
                         else -> {}
                     }
                 }
             }
+    private fun updateAnimations() {
+        val now = System.nanoTime()
+        val toRemove = mutableListOf<String>()
+        for ((nodeName, startTimeNs) in animationStartTimes) {
+            val animator = modelRenderer.getAnimator(nodeName)
+            if (animator == null) {
+                toRemove.add(nodeName)
+                continue
+            }
+            val durationSec = animationDurations[nodeName] ?: 0f
+            val elapsedSec = (now - startTimeNs) / 1_000_000_000.0f
+            // Apply animation to all entities in the asset
+            val asset = modelRenderer.getAsset(nodeName)
+            if (asset != null) {
+                val instance = asset.getInstance()
+                val entities = instance.getEntities()
+                for (e in entities) {
+                    animator.applyAnimation(e, elapsedSec)
+                }
+                animator.updateBoneMatrices()
+            }
+            // Check if animation has finished
+            if (elapsedSec >= durationSec) {
+                toRemove.add(nodeName)
+            }
+        }
+        for (name in toRemove) {
+            animationStartTimes.remove(name)
+            animationAnimNames.remove(name)
+            animationEntityIds.remove(name)
+            animationDurations.remove(name)
+        }
+    }
+
     private val onAnchorMethodCall =
             object : MethodChannel.MethodCallHandler {
                 override fun onMethodCall(call: MethodCall, result: MethodChannel.Result) {
@@ -417,6 +548,7 @@ internal class AndroidARView(
 
     init {
         viewContext = context
+        displayDensity = context.resources.displayMetrics.density
 
         rootView = FrameLayout(context)
         rootView.layoutParams = FrameLayout.LayoutParams(
@@ -1245,8 +1377,8 @@ internal class AndroidARView(
             return mapOf("visible" to false, "depth" to depth.toDouble())
         }
 
-        val screenX = (ndcX + 1.0) / 2.0 * glSurfaceView.width.toDouble()
-        val screenY = (1.0 - ndcY) / 2.0 * glSurfaceView.height.toDouble()
+        val screenX = ((ndcX + 1.0) / 2.0 * glSurfaceView.width.toDouble()) / displayDensity.toDouble()
+        val screenY = ((1.0 - ndcY) / 2.0 * glSurfaceView.height.toDouble()) / displayDensity.toDouble()
 
         // Frustum culling
         val visible = ndcX >= -1.0 && ndcX <= 1.0 &&
@@ -1760,6 +1892,7 @@ internal class AndroidARView(
                 }
 
                 updateModelTransforms()
+                updateAnimations()
                 modelRenderer.updateCamera(viewMatrix, projectionMatrix)
                 modelRenderer.updateLightEstimate(frame.lightEstimate)
             } catch (e: Exception) {

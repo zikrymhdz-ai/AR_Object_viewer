@@ -246,6 +246,38 @@ class IosARView: NSObject, FlutterPlatformView, ARSCNViewDelegate, UIGestureReco
                     result(nil)
                 }
                 break
+            case "playAnimation":
+                if let nodeName = arguments!["name"] as? String, let animName = arguments!["animName"] as? String {
+                    let success = modelBuilder.playAnimation(nodeName: nodeName, animName: animName)
+                    result(success)
+                } else {
+                    result(false)
+                }
+                break
+            case "stopAnimation":
+                if let nodeName = arguments!["name"] as? String {
+                    let success = modelBuilder.stopAnimation(nodeName: nodeName)
+                    result(success)
+                } else {
+                    result(false)
+                }
+                break
+            case "setAnimationTime":
+                if let nodeName = arguments!["name"] as? String, let time = arguments!["time"] as? Double {
+                    let success = modelBuilder.setAnimationTime(nodeName: nodeName, time: Float(time))
+                    result(success)
+                } else {
+                    result(false)
+                }
+                break
+            case "getAnimationDuration":
+                if let nodeName = arguments!["name"] as? String, let animName = arguments!["animName"] as? String {
+                    let duration = modelBuilder.getAnimationDuration(nodeName: nodeName, animName: animName)
+                    result(duration)
+                } else {
+                    result(nil)
+                }
+                break
             default:
                 result(FlutterMethodNotImplemented)
                 break

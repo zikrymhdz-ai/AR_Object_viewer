@@ -15,6 +15,7 @@ import com.google.android.filament.gltfio.Gltfio
 import com.google.android.filament.gltfio.MaterialProvider
 import com.google.android.filament.gltfio.ResourceLoader
 import com.google.android.filament.gltfio.UbershaderProvider
+import com.google.android.filament.gltfio.Animator
 import java.nio.ByteBuffer
 import kotlin.math.atan
 
@@ -51,6 +52,7 @@ internal class ModelRenderer {
     private var resourceLoader: ResourceLoader? = null
 
     private val modelAssets: MutableMap<String, FilamentAsset> = mutableMapOf()
+    private val modelAnimators: MutableMap<String, Animator> = mutableMapOf()
     private val pendingTransforms: MutableMap<String, FloatArray> = mutableMapOf()
 
     fun attachTextureView(textureView: TextureView) {
@@ -126,61 +128,79 @@ internal class ModelRenderer {
 
     fun loadGlb(name: String, data: ByteArray) {
         mainHandler.post {
-            ensureEngine()
-            val assetLoader = assetLoader ?: return@post
-            val resourceLoader = resourceLoader ?: return@post
-            val scene = scene ?: return@post
+            try {
+                ensureEngine()
+                val assetLoader = assetLoader ?: return@post
+                val resourceLoader = resourceLoader ?: return@post
+                val scene = scene ?: return@post
 
-            val buffer = ByteBuffer.allocateDirect(data.size)
-            buffer.put(data)
-            buffer.flip()
+                val buffer = ByteBuffer.allocateDirect(data.size)
+                buffer.put(data)
+                buffer.flip()
 
-            val asset = assetLoader.createAsset(buffer)
-            if (asset == null) {
-                Log.e(tag, "Failed to create GLB asset for $name")
-                return@post
-            }
-            resourceLoader.loadResources(asset)
-            asset.releaseSourceData()
-            scene.addEntities(asset.entities)
-            modelAssets[name] = asset
-            pendingTransforms[name]?.let { transform ->
-                applyTransform(asset, transform)
+                val asset = assetLoader.createAsset(buffer)
+                if (asset == null) {
+                    Log.e(tag, "Failed to create GLB asset for $name")
+                    return@post
+                }
+                resourceLoader.loadResources(asset)
+                asset.releaseSourceData()
+                scene.addEntities(asset.entities)
+                modelAssets[name] = asset
+                val instance = asset.getInstance()
+                val animator = instance.getAnimator()
+                if (animator != null) {
+                    modelAnimators[name] = animator
+                }
+                pendingTransforms[name]?.let { transform ->
+                    applyTransform(asset, transform)
+                }
+            } catch (e: Exception) {
+                Log.e(tag, "Failed to load GLB model '$name'", e)
             }
         }
     }
 
     fun loadGltf(name: String, json: ByteArray, resources: Map<String, ByteArray>) {
         mainHandler.post {
-            ensureEngine()
-            val assetLoader = assetLoader ?: return@post
-            val resourceLoader = resourceLoader ?: return@post
-            val scene = scene ?: return@post
+            try {
+                ensureEngine()
+                val assetLoader = assetLoader ?: return@post
+                val resourceLoader = resourceLoader ?: return@post
+                val scene = scene ?: return@post
 
-            val jsonBuffer = ByteBuffer.allocateDirect(json.size)
-            jsonBuffer.put(json)
-            jsonBuffer.flip()
+                val jsonBuffer = ByteBuffer.allocateDirect(json.size)
+                jsonBuffer.put(json)
+                jsonBuffer.flip()
 
-            val asset = assetLoader.createAsset(jsonBuffer)
-            if (asset == null) {
-                Log.e(tag, "Failed to create glTF asset for $name")
-                return@post
-            }
+                val asset = assetLoader.createAsset(jsonBuffer)
+                if (asset == null) {
+                    Log.e(tag, "Failed to create glTF asset for $name")
+                    return@post
+                }
 
-            for ((uri, bytes) in resources) {
-                val resBuffer = ByteBuffer.allocateDirect(bytes.size)
-                resBuffer.put(bytes)
-                resBuffer.flip()
-                resourceLoader.addResourceData(uri, resBuffer)
-            }
+                for ((uri, bytes) in resources) {
+                    val resBuffer = ByteBuffer.allocateDirect(bytes.size)
+                    resBuffer.put(bytes)
+                    resBuffer.flip()
+                    resourceLoader.addResourceData(uri, resBuffer)
+                }
 
-            resourceLoader.loadResources(asset)
-            resourceLoader.evictResourceData()
-            asset.releaseSourceData()
-            scene.addEntities(asset.entities)
-            modelAssets[name] = asset
-            pendingTransforms[name]?.let { transform ->
-                applyTransform(asset, transform)
+                resourceLoader.loadResources(asset)
+                resourceLoader.evictResourceData()
+                asset.releaseSourceData()
+                scene.addEntities(asset.entities)
+                modelAssets[name] = asset
+                val instance = asset.getInstance()
+                val animator = instance.getAnimator()
+                if (animator != null) {
+                    modelAnimators[name] = animator
+                }
+                pendingTransforms[name]?.let { transform ->
+                    applyTransform(asset, transform)
+                }
+            } catch (e: Exception) {
+                Log.e(tag, "Failed to load glTF model '$name'", e)
             }
         }
     }
@@ -201,8 +221,13 @@ internal class ModelRenderer {
             scene.removeEntities(asset.entities)
             assetLoader?.destroyAsset(asset)
             pendingTransforms.remove(name)
+            modelAnimators.remove(name)
         }
     }
+
+    fun getAnimator(name: String): Animator? = modelAnimators[name]
+
+    fun getAsset(name: String): FilamentAsset? = modelAssets[name]
 
     fun destroy() {
         mainHandler.post {

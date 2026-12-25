@@ -289,8 +289,8 @@
       "id": "isee_workflow",
       "name": "ISee! Workflow",
       "category": "Image Analysis",
-      "model": "assets/models/HDCR2.glb",
-      "thumbnail": "assets/thumbnails/HDCR_thumbnails.png",
+      "model": "assets/models/iseeanimation.glb",
+      "thumbnail": "assets/thumbnails/isee_thumbnails.png",
       "description": "Step-by-step ISee! software procedures: calibration, grey value, and basic spatial resolution (SRB) with SNR.",
       "parts": [
         {
@@ -298,7 +298,8 @@
           "label": "Overview",
           "icon": "assets/icons/isee_overview.png",
           "info": {"title": "ISee! Workflow", "description": "Three ISee! procedures: Calibration, Grey Value, and SRB & SNR."},
-          "media": {"title": "ISee! Workflow", "thumbnail": "assets/thumbnails/duck.jpg", "video": "assets/videos/duck_showcase.mp4", "loopInline": true},
+          "media": {"type": "image", "title": "ISee! Workflow", "images": ["assets/images/calibration.jpeg", "assets/images/grayscale.jpeg", "assets/images/srbsnr.jpeg"]},
+          "panelMode": "floating",
           "details": [
             {"type": "steps", "heading": "ISee! workflow", "items": [
               "Calibration: use PROFILER and the real length of the duplex wire to calibrate the pixel size before measuring.",
@@ -316,6 +317,8 @@
             "description": "Calibration ensures accurate CR readings by establishing reference values and maintaining detector efficiency over time."
           },
           "media": {"type": "image", "title": "Calibration manual", "image": "assets/images/calibration.jpeg", "label": "Manual · tap to open"},
+          "panelMode": "floating",
+          "glbAnimation": {"show": "calibration_show", "hide": "calibration_hide"},
           "details": [
             {"type": "image", "heading": "Screenshots", "image": "assets/images/calibration.jpeg", "caption": "Calibration workflow screenshots showing setup and verification steps."}
           ]
@@ -330,6 +333,8 @@
             "description": "Grey value analysis evaluates the signal response across the dynamic range of the imaging plate for consistent exposure."
           },
           "media": {"type": "image", "title": "Grey Value manual", "image": "assets/images/grayscale.jpeg", "label": "Manual · tap to open"},
+          "panelMode": "floating",
+          "glbAnimation": {"show": "grayscale_show", "hide": "grayscale_hide"},
           "details": [
             {"type": "image", "heading": "Grey Value Reference", "image": "assets/images/grayscale.jpeg", "caption": "Grey value response curve for the CR imaging plate across exposure levels."}
           ]
@@ -344,6 +349,8 @@
             "description": "Signal-to-noise ratio (SNR) and signal-to-background ratio (SRB) measure image quality and defect detectability in CR images."
           },
           "media": {"type": "image", "title": "SRB & SNR manual", "image": "assets/images/srbsnr.jpeg", "label": "Manual · tap to open"},
+          "panelMode": "floating",
+          "glbAnimation": {"show": "srb_snr_show", "hide": "srb_snr_hide"},
           "details": [
             {"type": "image", "heading": "Duplet wire table", "image": "assets/images/srbsnr.jpeg", "caption": "Wire pair resolution test results for SRB and SNR measurements."}
           ]
@@ -355,7 +362,8 @@
         "content": "ISee! workflow procedures: Calibration, Grey Value, and SRB & SNR measurement."
       },
       "arScale": 1.0,
-      "arYOffset": 0.0
+      "arYOffset": 0.0,
+      "arCenterOffset": {"x": 0, "y": 0.08, "z": 0}
     }
   ]
 }

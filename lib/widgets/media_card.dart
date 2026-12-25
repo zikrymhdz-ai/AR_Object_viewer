@@ -17,14 +17,18 @@ import '../theme/app_theme.dart';
 /// opens a tap-to-play dialog. Animates in with a fade + scale when it
 /// appears and animates out when dismissed.
 ///
-/// Positioned by `ar_screen.dart` using projected screen coordinates. The
-/// card is compact (150-170 px wide) so it never covers the 3D model.
+/// Positioned by `ar_screen.dart`. In compact mode (width == null) the card
+/// is 150-170 px wide so it never covers the 3D model. In static mode
+/// (width != null) the card is full-width with larger text for easier
+/// reading, and the media area follows the image/video aspect ratio.
 class MediaCard extends StatefulWidget {
   const MediaCard({
     super.key,
     required this.media,
     required this.visible,
     required this.onPlay,
+    this.width, // when non-null, static full-width layout; null = compact
+    this.maxHeight, // optional max height for the media area (static mode)
   });
 
   /// The part's media content.
@@ -37,8 +41,26 @@ class MediaCard extends StatefulWidget {
   /// or to open the image viewer (image mode).
   final VoidCallback onPlay;
 
-  /// Card width in logical pixels (clamped to 150-170).
+  /// Card width in logical pixels. When non-null (static/fixed mode) the card
+  /// uses a larger layout; when null (compact/floating mode) it uses the
+  /// default [cardWidth].
+  final double? width;
+
+  /// Optional max height for the media area (used in static/fixed mode so the
+  /// video/image area can shrink to fit the available vertical space).
+  final double? maxHeight;
+
+  /// Card width in logical pixels (clamped to 150-170) for compact mode.
   static const double cardWidth = 160.0;
+
+  /// Whether this card is rendered in the static full-width layout.
+  bool get _isStatic => width != null;
+
+  /// Width used for layout.
+  double get _cardWidth => _isStatic ? width! : cardWidth;
+
+  /// Horizontal padding for the card content.
+  double get _pad => _isStatic ? 18.0 : 14.0;
 
   @override
   State<MediaCard> createState() => _MediaCardState();
@@ -119,6 +141,7 @@ class _MediaCardState extends State<MediaCard> {
   // ---- Image-type card ------------------------------------------------------
 
   Widget _buildImageCard(BuildContext context) {
+    final pad = widget._pad;
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 400),
       curve: Curves.easeOutCubic,
@@ -130,7 +153,7 @@ class _MediaCardState extends State<MediaCard> {
         child: IgnorePointer(
           ignoring: !widget.visible,
           child: Container(
-            width: MediaCard.cardWidth,
+            width: widget._cardWidth,
             decoration: BoxDecoration(
               color: AppColors.surfaceHigh.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(20),
@@ -160,15 +183,15 @@ class _MediaCardState extends State<MediaCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 14, 12, 10),
+                    padding: EdgeInsets.fromLTRB(pad, pad, 12, 10),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Row(
                           children: [
-                            const Icon(
+                            Icon(
                               Icons.description_rounded,
-                              size: 16,
+                              size: widget._isStatic ? 20 : 16,
                               color: AppColors.mint,
                             ),
                             const SizedBox(width: 8),
@@ -177,9 +200,9 @@ class _MediaCardState extends State<MediaCard> {
                                 widget.media.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: AppTheme.displayFont,
-                                  fontSize: 15,
+                                  fontSize: widget._isStatic ? 20 : 15,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.text,
                                   height: 1.12,
@@ -192,9 +215,9 @@ class _MediaCardState extends State<MediaCard> {
                         const SizedBox(height: 6),
                         Text(
                           widget.media.label ?? 'Manual · tap to open',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.bodyFont,
-                            fontSize: 11,
+                            fontSize: widget._isStatic ? 13 : 11,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textMuted,
                             letterSpacing: 0.3,
@@ -205,42 +228,43 @@ class _MediaCardState extends State<MediaCard> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  SizedBox(
-                    height: 130,
+                  // Media area: width follows the card, height follows the image
+                  // aspect ratio via BoxFit.contain. In static mode the height
+                  // is capped by maxHeight so the card can shrink to fit.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: widget.maxHeight ?? double.infinity,
+                    ),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+                      padding: EdgeInsets.fromLTRB(pad, 0, pad, 0),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(16),
-                        child: Stack(
-                          fit: StackFit.expand,
-                          children: [
-                            Image.asset(
-                              widget.media.image ?? '',
-                              fit: BoxFit.contain,
-                              errorBuilder: (_, Object error, StackTrace? stackTrace) => Container(
-                                color: AppColors.surfaceHighest,
-                                child: Column(
-                                  mainAxisAlignment: MainAxisAlignment.center,
-                                  children: [
-                                    const Icon(
-                                      Icons.broken_image_rounded,
-                                      color: AppColors.textFaint,
-                                      size: 32,
-                                    ),
-                                    const SizedBox(height: 8),
-                                    Text(
-                                      'Manual image not available',
-                                      style: const TextStyle(
-                                        fontFamily: AppTheme.bodyFont,
-                                        fontSize: 12,
-                                        color: AppColors.textMuted,
-                                      ),
-                                    ),
-                                  ],
+                        child: Image.asset(
+                          widget.media.image ?? '',
+                          fit: BoxFit.contain,
+                          width: widget._cardWidth - 2 * pad,
+                          errorBuilder: (_, Object error, StackTrace? stackTrace) => Container(
+                            color: AppColors.surfaceHighest,
+                            child: Column(
+                              mainAxisAlignment: MainAxisAlignment.center,
+                              children: [
+                                const Icon(
+                                  Icons.broken_image_rounded,
+                                  color: AppColors.textFaint,
+                                  size: 32,
                                 ),
-                              ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  'Manual image not available',
+                                  style: const TextStyle(
+                                    fontFamily: AppTheme.bodyFont,
+                                    fontSize: 12,
+                                    color: AppColors.textMuted,
+                                  ),
+                                ),
+                              ],
                             ),
-                          ],
+                          ),
                         ),
                       ),
                     ),
@@ -258,6 +282,7 @@ class _MediaCardState extends State<MediaCard> {
   // ---- Video tap-to-play card ----------------------------------------------
 
   Widget _buildTapToPlayCard(BuildContext context) {
+    final pad = widget._pad;
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 400),
       curve: Curves.easeOutCubic,
@@ -269,7 +294,7 @@ class _MediaCardState extends State<MediaCard> {
         child: IgnorePointer(
           ignoring: !widget.visible,
           child: Container(
-            width: MediaCard.cardWidth,
+            width: widget._cardWidth,
             decoration: BoxDecoration(
               color: AppColors.surfaceHigh.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(20),
@@ -299,7 +324,7 @@ class _MediaCardState extends State<MediaCard> {
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 14, 12, 10),
+                    padding: EdgeInsets.fromLTRB(pad, pad, 12, 10),
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
@@ -307,7 +332,7 @@ class _MediaCardState extends State<MediaCard> {
                           children: [
                             Icon(
                               Icons.play_circle_outline_rounded,
-                              size: 16,
+                              size: widget._isStatic ? 20 : 16,
                               color: AppColors.mint,
                             ),
                             const SizedBox(width: 8),
@@ -316,9 +341,9 @@ class _MediaCardState extends State<MediaCard> {
                                 widget.media.title,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: AppTheme.displayFont,
-                                  fontSize: 15,
+                                  fontSize: widget._isStatic ? 20 : 15,
                                   fontWeight: FontWeight.w700,
                                   color: AppColors.text,
                                   height: 1.12,
@@ -331,9 +356,9 @@ class _MediaCardState extends State<MediaCard> {
                         const SizedBox(height: 6),
                         Text(
                           'Tap to play video',
-                          style: const TextStyle(
+                          style: TextStyle(
                             fontFamily: AppTheme.bodyFont,
-                            fontSize: 11,
+                            fontSize: widget._isStatic ? 13 : 11,
                             fontWeight: FontWeight.w600,
                             color: AppColors.textMuted,
                             letterSpacing: 0.3,
@@ -344,24 +369,30 @@ class _MediaCardState extends State<MediaCard> {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  SizedBox(
-                    height: 130,
+                  // Video thumbnail in 16:9, width follows the card. The play
+                  // button overlays the thumbnail.
+                  ConstrainedBox(
+                    constraints: BoxConstraints(
+                      maxHeight: widget.maxHeight ?? double.infinity,
+                    ),
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+                      padding: EdgeInsets.fromLTRB(pad, 0, pad, 0),
                       child: ClipRRect(
                         borderRadius: BorderRadius.circular(16),
                         child: Stack(
-                          fit: StackFit.expand,
                           children: [
-                            Image.asset(
-                              widget.media.thumbnail ?? '',
-                              fit: BoxFit.cover,
-                              errorBuilder: (_, _, _) => Container(
-                                color: AppColors.surfaceHighest,
-                                child: const Icon(
-                                  Icons.videocam_off_rounded,
-                                  color: AppColors.textFaint,
-                                  size: 32,
+                            AspectRatio(
+                              aspectRatio: 16 / 9,
+                              child: Image.asset(
+                                widget.media.thumbnail ?? '',
+                                fit: BoxFit.cover,
+                                errorBuilder: (_, _, _) => Container(
+                                  color: AppColors.surfaceHighest,
+                                  child: const Icon(
+                                    Icons.videocam_off_rounded,
+                                    color: AppColors.textFaint,
+                                    size: 32,
+                                  ),
                                 ),
                               ),
                             ),
@@ -402,6 +433,7 @@ class _MediaCardState extends State<MediaCard> {
   // ---- Video inline card ----------------------------------------------------
 
   Widget _buildInlineCard(BuildContext context) {
+    final pad = widget._pad;
     return AnimatedOpacity(
       duration: const Duration(milliseconds: 400),
       curve: Curves.easeOutCubic,
@@ -413,7 +445,7 @@ class _MediaCardState extends State<MediaCard> {
         child: IgnorePointer(
           ignoring: !widget.visible,
           child: Container(
-            width: MediaCard.cardWidth,
+            width: widget._cardWidth,
             decoration: BoxDecoration(
               color: AppColors.surfaceHigh.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(20),
@@ -440,7 +472,7 @@ class _MediaCardState extends State<MediaCard> {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 14, 12, 10),
+                  padding: EdgeInsets.fromLTRB(pad, pad, 12, 10),
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -448,7 +480,7 @@ class _MediaCardState extends State<MediaCard> {
                         children: [
                           Icon(
                             Icons.videocam_rounded,
-                            size: 16,
+                            size: widget._isStatic ? 20 : 16,
                             color: AppColors.mint,
                           ),
                           const SizedBox(width: 8),
@@ -457,9 +489,9 @@ class _MediaCardState extends State<MediaCard> {
                               widget.media.title,
                               maxLines: 1,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTheme.displayFont,
-                                fontSize: 15,
+                                fontSize: widget._isStatic ? 20 : 15,
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.text,
                                 height: 1.12,
@@ -472,9 +504,9 @@ class _MediaCardState extends State<MediaCard> {
                       const SizedBox(height: 6),
                       Text(
                         'Playing inline · muted · loop',
-                        style: const TextStyle(
+                        style: TextStyle(
                           fontFamily: AppTheme.bodyFont,
-                          fontSize: 11,
+                          fontSize: widget._isStatic ? 13 : 11,
                           fontWeight: FontWeight.w600,
                           color: AppColors.textMuted,
                           letterSpacing: 0.3,
@@ -485,10 +517,13 @@ class _MediaCardState extends State<MediaCard> {
                   ),
                 ),
                 const SizedBox(height: 10),
-                SizedBox(
-                  height: 130,
+                // Inline video in 16:9, width follows the card.
+                ConstrainedBox(
+                  constraints: BoxConstraints(
+                    maxHeight: widget.maxHeight ?? double.infinity,
+                  ),
                   child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
+                    padding: EdgeInsets.fromLTRB(pad, 0, pad, 0),
                     child: ClipRRect(
                       borderRadius: BorderRadius.circular(16),
                       child: _buildVideoPlayer(),
@@ -505,10 +540,11 @@ class _MediaCardState extends State<MediaCard> {
   }
 
   Widget _buildVideoPlayer() {
+    final height = widget.maxHeight ?? 130.0;
     if (_error != null) {
       return Container(
         width: double.infinity,
-        height: 130,
+        height: height,
         color: AppColors.surfaceHighest,
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
@@ -535,7 +571,7 @@ class _MediaCardState extends State<MediaCard> {
     if (!_ready || _controller == null) {
       return Container(
         width: double.infinity,
-        height: 130,
+        height: height,
         color: AppColors.surfaceHighest,
         child: const Center(
           child: SizedBox(
@@ -548,9 +584,7 @@ class _MediaCardState extends State<MediaCard> {
     }
 
     return AspectRatio(
-      aspectRatio: _controller!.value.aspectRatio > 0
-          ? _controller!.value.aspectRatio
-          : 16 / 9,
+      aspectRatio: 16 / 9,
       child: VideoPlayer(_controller!),
     );
   }

@@ -1,3 +1,7 @@
+library;
+
+import 'package:vector_math/vector_math_64.dart' show Vector3;
+
 // ignore_for_file: deprecated_member_use
 // Flutter 3.50 moved Material into package:material_ui, but
 // ar_flutter_plugin_plus still depends on package:flutter/material.dart for
@@ -10,11 +14,10 @@
 // by `assets/data/objects.json`. Validation errors throw a [FormatException]
 // with a message that names the offending field, so malformed catalog data is
 // easy to trace.
-library;
 
 /// A single 3D object shown in the library, detail screen and AR screen.
 class ARObject {
-  const ARObject({
+  ARObject({
     required this.id,
     required this.name,
     required this.category,
@@ -28,7 +31,8 @@ class ARObject {
     this.groups,
     this.arScale = 1.0,
     this.arYOffset = 0.0,
-  });
+    Vector3? arCenterOffset,
+  }) : arCenterOffset = arCenterOffset ?? Vector3.zero();
 
   factory ARObject.fromJson(Map<String, dynamic> json) {
     final rawParts = _requiredList(json['parts'], 'parts');
@@ -65,6 +69,7 @@ class ARObject {
       groups: groups,
       arScale: _optionalDouble(json, 'arScale') ?? 1.0,
       arYOffset: _optionalDouble(json, 'arYOffset') ?? 0.0,
+      arCenterOffset: _parseArCenterOffset(json),
     );
   }
 
@@ -111,6 +116,12 @@ class ARObject {
   /// Vertical offset in metres applied to the anchor at placement time
   // (default 0.0). Positive values lift the model above the surface.
   final double arYOffset;
+
+  /// Offset from the model's origin to its visual center, in metres, in the
+  /// model's local space. Applied scaled and rotated like the model. Used to
+  /// position fly-out cards and connector lines at the model's visual center
+  /// rather than its origin (which may be at the base).
+  final Vector3 arCenterOffset;
 }
 
 /// A labelled part of an object (for example "Sweeping tail").
@@ -130,6 +141,8 @@ class ARObjectPart {
     this.details,
     this.group,
     this.shortLabel,
+    this.panelMode = 'fixed',
+    this.glbAnimation,
   });
 
   factory ARObjectPart.fromJson(Map<String, dynamic> json) {
@@ -161,6 +174,19 @@ class ARObjectPart {
       ];
     }
 
+    Map<String, String>? glbAnimation;
+    if (json['glbAnimation'] != null) {
+      final rawAnim = json['glbAnimation'];
+      if (rawAnim is Map) {
+        glbAnimation = {};
+        rawAnim.forEach((key, value) {
+          if (value is String) {
+            glbAnimation![key] = value;
+          }
+        });
+      }
+    }
+
     return ARObjectPart(
       id:
           _optionalString(json, 'id') ??
@@ -181,6 +207,8 @@ class ARObjectPart {
       details: sections,
       group: _optionalString(json, 'group'),
       shortLabel: _optionalString(json, 'shortLabel'),
+      panelMode: _parsePanelMode(json),
+      glbAnimation: glbAnimation,
     );
   }
 
@@ -215,6 +243,16 @@ class ARObjectPart {
   /// Short text shown under the part icon in the selector bar.
   /// Falls back to a truncated [info.title] when absent.
   final String? shortLabel;
+
+  /// Panel mode: `"fixed"` (static stacked cards on the phone screen) or
+  /// `"floating"` (image-only card anchored beside the model in AR).
+  /// Defaults to `"fixed"` for backward compatibility.
+  final String panelMode;
+
+  /// Optional glTF animation clip names keyed by "show"/"hide".
+  /// When set, the part's animation clips are played on the placed model
+  /// instead of showing the Flutter floating info card.
+  final Map<String, String>? glbAnimation;
 }
 
 /// Info card content for a single part.
@@ -252,6 +290,11 @@ class ARObjectPartInfo {
 /// `type` is `"video"` (default) or `"image"`. When `"image"`, [image] is the
 /// asset to display and [label] is the optional short text shown under it.
 /// [video] and [thumbnail] are only used when `type` is `"video"`.
+///
+/// When `images` is present and non-empty (image type only), those images are
+/// shown as callout cards around the placed model; otherwise [image] is used
+/// for a single image. [image] defaults to the first item of [images] when
+/// [images] is provided and [image] is absent.
 class ARObjectPartMedia {
   const ARObjectPartMedia({
     required this.title,
@@ -259,6 +302,7 @@ class ARObjectPartMedia {
     this.thumbnail,
     this.video,
     this.image,
+    this.images,
     this.loopInline = false,
     this.label,
   });
@@ -267,17 +311,34 @@ class ARObjectPartMedia {
     final type = _optionalString(json, 'type') ?? 'video';
     if (type == 'image') {
       final image = _optionalString(json, 'image');
-      if (image == null || image.trim().isEmpty) {
+      List<String>? images;
+      final imagesRaw = json['images'];
+      if (imagesRaw is List) {
+        images = <String>[];
+        for (final raw in imagesRaw) {
+          if (raw is String && raw.trim().isNotEmpty) {
+            images.add(raw.trim());
+          }
+        }
+      }
+      // Backward compat: if only `images` is given, use its first item as [image].
+      // If only `image` is given, promote it to a single-item [images].
+      if ((images == null || images.isEmpty) && image == null) {
         throw const FormatException(
-          'Field "parts[].media.image" must be a non-empty string when type is "image".',
+          'Field "parts[].media.image" (or "parts[].media.images") must be a non-empty string when type is "image".',
         );
       }
+      if (images == null || images.isEmpty) {
+        images = [image!.trim()];
+      }
+      final resolvedImage = image?.trim() ?? images.first;
       return ARObjectPartMedia(
         title: _requiredString(json, 'title', context: 'parts[].media'),
         type: 'image',
         thumbnail: _optionalString(json, 'thumbnail'),
         video: _optionalString(json, 'video'),
-        image: image.trim(),
+        image: resolvedImage,
+        images: images,
         loopInline: json['loopInline'] == true,
         label: _optionalString(json, 'label'),
       );
@@ -306,8 +367,14 @@ class ARObjectPartMedia {
   /// (video type only).
   final String? video;
 
-  /// Flutter asset path of the image to show (image type only).
+  /// Flutter asset path of the primary image to show (image type only).
   final String? image;
+
+  /// Optional list of image asset paths to show as callout cards around the
+  /// model (image type only). When present and non-empty, those images are
+  /// shown instead of a single card. Defaults to a single-item list built from
+  /// [image].
+  final List<String>? images;
 
   /// When true, the video plays inline (muted, looping, auto-started) inside
   /// the floating media card instead of opening a tap-to-play dialog.
@@ -520,6 +587,34 @@ double? _optionalDouble(Map<String, dynamic> json, String key) {
     return null;
   }
   return value.toDouble();
+}
+
+String _parsePanelMode(Map<String, dynamic> json) {
+  final raw = _optionalString(json, 'panelMode') ?? 'fixed';
+  if (raw != 'fixed' && raw != 'floating') {
+    throw const FormatException(
+      'Field "parts[].panelMode" must be "fixed" or "floating".',
+    );
+  }
+  return raw;
+}
+
+/// Parses the optional `arCenterOffset` field: {x, y, z} in metres, model
+/// local space. Defaults to Vector3.zero().
+Vector3 _parseArCenterOffset(Map<String, dynamic> json) {
+  final raw = json['arCenterOffset'];
+  if (raw == null) {
+    return Vector3.zero();
+  }
+  if (raw is! Map<String, dynamic>) {
+    throw const FormatException(
+      'Field "arCenterOffset" must be an object {x, y, z}.',
+    );
+  }
+  final x = _optionalDouble(raw, 'x') ?? 0.0;
+  final y = _optionalDouble(raw, 'y') ?? 0.0;
+  final z = _optionalDouble(raw, 'z') ?? 0.0;
+  return Vector3(x, y, z);
 }
 
 double _requiredDouble(

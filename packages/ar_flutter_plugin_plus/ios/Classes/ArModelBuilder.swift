@@ -9,6 +9,9 @@ class ArModelBuilder: NSObject {
 
     var iosModelScaleFactor: Float = 0.4
 
+    // Animation players keyed by node name, for glTF animation playback.
+    var animationPlayers: [String: [SCNAnimationPlayer]] = [:]
+
     func makePlane(anchor: ARPlaneAnchor, flutterAssetFile: String?) -> SCNNode {
         let plane = SCNPlane(width: CGFloat(anchor.extent.x), height: CGFloat(anchor.extent.z))
         //Create material
@@ -123,9 +126,17 @@ class ArModelBuilder: NSObject {
                 child.scale = SCNVector3(iosModelScaleFactor, iosModelScaleFactor, iosModelScaleFactor) // Compensate for the different model dimension definitions in iOS and Android (meters vs. millimeters)
                 //child.eulerAngles.z = -.pi // Compensate for the different model coordinate definitions in iOS and Android
                 //child.eulerAngles.y = -.pi // Compensate for the different model coordinate definitions in iOS and Android
-                node.addChildNode(child.flattenedClone())
+                node.addChildNode(child)
             }
 
+            // Cache animation players for this node, keyed by node name.
+            var players: [SCNAnimationPlayer] = []
+            for child in scene.rootNode.childNodes {
+                for player in child.animationPlayers {
+                    players.append(player)
+                }
+            }
+            animationPlayers[name] = players
 
             node.name = name
             if let transform = transformation {
@@ -281,4 +292,44 @@ class ArModelBuilder: NSObject {
         
     }
     
+    /// Play a named animation clip on the given node. Returns true if the clip was found.
+    func playAnimation(nodeName: String, animName: String) -> Bool {
+        guard let players = animationPlayers[nodeName] else { return false }
+        for player in players {
+            if player.animation.keyPath == animName || player.animation.animationId == animName {
+                player.play()
+                return true
+            }
+        }
+        return false
+    }
+    
+    /// Stop animation on the given node.
+    func stopAnimation(nodeName: String) -> Bool {
+        guard let players = animationPlayers[nodeName] else { return false }
+        for player in players {
+            player.stop()
+        }
+        return true
+    }
+    
+    /// Set animation time (in seconds) on the given node's current clip.
+    func setAnimationTime(nodeName: String, time: Float) -> Bool {
+        guard let players = animationPlayers[nodeName] else { return false }
+        for player in players {
+            player.time = time
+        }
+        return true
+    }
+    
+    /// Get the duration (in seconds) of a named animation clip on the given node.
+    func getAnimationDuration(nodeName: String, animName: String) -> Float? {
+        guard let players = animationPlayers[nodeName] else { return nil }
+        for player in players {
+            if player.animation.keyPath == animName || player.animation.animationId == animName {
+                return Float(player.animation.duration)
+            }
+        }
+        return nil
+    }
 }

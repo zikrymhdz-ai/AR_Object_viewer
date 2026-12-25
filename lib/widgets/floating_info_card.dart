@@ -21,6 +21,7 @@ class FloatingInfoCard extends StatelessWidget {
     required this.visible,
     required this.onClose,
     this.onSeeMore,
+    this.width, // when non-null, static full-width layout; null = compact
   });
 
   /// The part whose info is shown.
@@ -36,8 +37,22 @@ class FloatingInfoCard extends StatelessWidget {
   /// [ARObjectPart.details].
   final VoidCallback? onSeeMore;
 
-  /// Card width in logical pixels (clamped to 150-170).
+  /// Card width in logical pixels. When non-null (static/fixed mode) the card
+  /// uses a larger, easier-to-read layout; when null (compact/floating mode)
+  /// it uses the default [cardWidth].
+  final double? width;
+
+  /// Card width in logical pixels (clamped to 150-170) for compact/floating mode.
   static const double cardWidth = 160.0;
+
+  /// Whether this card is rendered in the static full-width layout.
+  bool get _isStatic => width != null;
+
+  /// Width used for layout.
+  double get _cardWidth => _isStatic ? width! : cardWidth;
+
+  /// Horizontal padding for the card content.
+  double get _pad => _isStatic ? 18.0 : 14.0;
 
   @override
   Widget build(BuildContext context) {
@@ -55,7 +70,7 @@ class FloatingInfoCard extends StatelessWidget {
         child: IgnorePointer(
           ignoring: !visible,
           child: Container(
-            width: cardWidth,
+            width: _cardWidth,
             decoration: BoxDecoration(
               color: AppColors.surfaceHigh.withValues(alpha: 0.72),
               borderRadius: BorderRadius.circular(20),
@@ -83,7 +98,7 @@ class FloatingInfoCard extends StatelessWidget {
               children: [
                 // ---- Header with title and close button ----
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 14, 12, 0),
+                  padding: EdgeInsets.fromLTRB(_pad, _pad, 12, 0),
                   child: Row(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
@@ -95,9 +110,9 @@ class FloatingInfoCard extends StatelessWidget {
                               part.info.title,
                               maxLines: 2,
                               overflow: TextOverflow.ellipsis,
-                              style: const TextStyle(
+                              style: TextStyle(
                                 fontFamily: AppTheme.displayFont,
-                                fontSize: 15,
+                                fontSize: _isStatic ? 24 : 15,
                                 fontWeight: FontWeight.w700,
                                 color: AppColors.text,
                                 height: 1.12,
@@ -110,9 +125,9 @@ class FloatingInfoCard extends StatelessWidget {
                                 part.label,
                                 maxLines: 1,
                                 overflow: TextOverflow.ellipsis,
-                                style: const TextStyle(
+                                style: TextStyle(
                                   fontFamily: AppTheme.bodyFont,
-                                  fontSize: 11,
+                                  fontSize: _isStatic ? 15 : 11,
                                   fontWeight: FontWeight.w600,
                                   color: AppColors.mint,
                                   letterSpacing: 0.3,
@@ -131,12 +146,12 @@ class FloatingInfoCard extends StatelessWidget {
                         child: InkWell(
                           onTap: onClose,
                           borderRadius: BorderRadius.circular(100),
-                          child: const SizedBox(
-                            width: 32,
-                            height: 32,
+                          child: SizedBox(
+                            width: _isStatic ? 40 : 32,
+                            height: _isStatic ? 40 : 32,
                             child: Icon(
                               Icons.close_rounded,
-                              size: 18,
+                              size: _isStatic ? 22 : 18,
                               color: AppColors.text,
                             ),
                           ),
@@ -148,14 +163,14 @@ class FloatingInfoCard extends StatelessWidget {
 
                 // ---- Short description ----
                 Padding(
-                  padding: const EdgeInsets.fromLTRB(14, 10, 14, 0),
+                  padding: EdgeInsets.fromLTRB(_pad, 10, _pad, 0),
                   child: Text(
                     part.info.description,
-                    maxLines: 3,
+                    maxLines: _isStatic ? 8 : 3,
                     overflow: TextOverflow.ellipsis,
-                    style: const TextStyle(
+                    style: TextStyle(
                       fontFamily: AppTheme.bodyFont,
-                      fontSize: 12.5,
+                      fontSize: _isStatic ? 17 : 12.5,
                       fontWeight: FontWeight.w500,
                       color: AppColors.text,
                       height: 1.5,
@@ -167,41 +182,47 @@ class FloatingInfoCard extends StatelessWidget {
                 if (hasDetails && onSeeMore != null) ...[
                   const SizedBox(height: 14),
                   Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 0, 14, 0),
-                    child: OutlinedButton(
-                      onPressed: onSeeMore,
-                      style: OutlinedButton.styleFrom(
-                        foregroundColor: AppColors.mint,
-                        side: const BorderSide(
-                          color: AppColors.mint,
-                          width: 1.2,
-                        ),
-                        padding: const EdgeInsets.symmetric(vertical: 9),
-                        minimumSize: Size.zero,
-                        tapTargetSize: MaterialTapTargetSize.shrinkWrap,
-                        shape: RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                        ),
-                      ),
-                      child: const Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            'See more…',
-                            style: TextStyle(
-                              fontFamily: AppTheme.bodyFont,
-                              fontSize: 12,
-                              fontWeight: FontWeight.w700,
-                              letterSpacing: 0.2,
-                            ),
-                          ),
-                          SizedBox(width: 6),
-                          Icon(
-                            Icons.arrow_forward_rounded,
-                            size: 16,
+                    padding: EdgeInsets.fromLTRB(_pad, 0, _pad, 0),
+                    child: SizedBox(
+                      width: double.infinity,
+                      height: _isStatic ? 48 : null,
+                      child: OutlinedButton(
+                        onPressed: onSeeMore,
+                        style: OutlinedButton.styleFrom(
+                          foregroundColor: AppColors.mint,
+                          side: const BorderSide(
                             color: AppColors.mint,
+                            width: 1.2,
                           ),
-                        ],
+                          padding: EdgeInsets.symmetric(
+                            vertical: _isStatic ? 14 : 9,
+                          ),
+                          minimumSize: Size.zero,
+                          tapTargetSize: MaterialTapTargetSize.shrinkWrap,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(12),
+                          ),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              'See more…',
+                              style: TextStyle(
+                                fontFamily: AppTheme.bodyFont,
+                                fontSize: _isStatic ? 14 : 12,
+                                fontWeight: FontWeight.w700,
+                                letterSpacing: 0.2,
+                              ),
+                            ),
+                            SizedBox(width: 6),
+                            Icon(
+                              Icons.arrow_forward_rounded,
+                              size: _isStatic ? 20 : 16,
+                              color: AppColors.mint,
+                            ),
+                          ],
+                        ),
                       ),
                     ),
                   ),

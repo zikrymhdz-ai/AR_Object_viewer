@@ -11,6 +11,7 @@ typedef NodePanEndHandler = void Function(String node, Matrix4 transform);
 typedef NodeRotationStartHandler = void Function(String node);
 typedef NodeRotationChangeHandler = void Function(String node);
 typedef NodeRotationEndHandler = void Function(String node, Matrix4 transform);
+typedef AnimationCompleteHandler = void Function(String node, String animName);
 
 /// Manages the all node-related actions of an [ARView]
 class ARObjectManager {
@@ -28,6 +29,7 @@ class ARObjectManager {
   NodeRotationStartHandler? onRotationStart;
   NodeRotationChangeHandler? onRotationChange;
   NodeRotationEndHandler? onRotationEnd;
+  AnimationCompleteHandler? onAnimationComplete;
 
   ARObjectManager(int id, {this.debug = false}) {
     _channel = MethodChannel('arobjects_$id');
@@ -100,6 +102,14 @@ class ARObjectManager {
             onRotationEnd!(tappedNodeName, transform);
           }
           break;
+        case 'onAnimationComplete':
+          if (onAnimationComplete != null) {
+            final arguments = call.arguments as Map<dynamic, dynamic>;
+            final nodeName = arguments['name'] as String;
+            final animName = arguments['animName'] as String;
+            onAnimationComplete!(nodeName, animName);
+          }
+          break;
         default:
           if (debug) {
             print('Unimplemented method ${call.method} ');
@@ -147,5 +157,55 @@ class ARObjectManager {
   /// Remove given node from the AR Scene
   removeNode(ARNode node) {
     _channel.invokeMethod<String>('removeNode', {'name': node.name});
+  }
+
+  /// Play a named animation clip on the given node. Returns true if the clip
+  /// was found and playback started.
+  Future<bool?> playAnimation(String nodeName, String animName) async {
+    try {
+      return await _channel.invokeMethod<bool>('playAnimation', {
+        'name': nodeName,
+        'animName': animName,
+      });
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Stop the animation on the given node.
+  Future<bool?> stopAnimation(String nodeName) async {
+    try {
+      return await _channel.invokeMethod<bool>('stopAnimation', {
+        'name': nodeName,
+      });
+    } on PlatformException {
+      return false;
+    }
+  }
+
+  /// Set the animation time (in seconds) on the given node's current clip.
+  Future<void> setAnimationTime(String nodeName, double time) async {
+    try {
+      await _channel.invokeMethod<void>('setAnimationTime', {
+        'name': nodeName,
+        'time': time,
+      });
+    } on PlatformException {
+      // Ignore platform errors; the caller handles fallbacks.
+    }
+  }
+
+  /// Get the duration (in seconds) of a named animation clip on the given node.
+  Future<double?> getAnimationDuration(String nodeName, String animName) async {
+    try {
+      final result =
+          await _channel.invokeMethod<double>('getAnimationDuration', {
+        'name': nodeName,
+        'animName': animName,
+      });
+      return result;
+    } on PlatformException {
+      return null;
+    }
   }
 }

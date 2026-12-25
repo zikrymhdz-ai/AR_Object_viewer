@@ -531,6 +531,202 @@ void main() {
       expect(cal.media!.image, 'assets/images/calibration.jpeg');
     });
 
+    test('parses panelMode fixed by default and floating for manual parts', () {
+      final object = ARObject.fromJson(<String, dynamic>{
+        'id': 'isee_workflow',
+        'name': 'ISee! Workflow',
+        'category': 'Image Analysis',
+        'model': 'assets/models/HDCR2.glb',
+        'thumbnail': 'assets/thumbnails/HDCR_thumbnails.png',
+        'description': 'Step-by-step ISee! software procedures.',
+        'parts': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'overview',
+            'label': 'Overview',
+            'info': <String, dynamic>{
+              'title': 'ISee! Workflow',
+              'description': 'Three ISee! procedures.',
+            },
+            'media': <String, dynamic>{
+              'type': 'video',
+              'title': 'ISee! Workflow',
+              'thumbnail': 'assets/thumbnails/duck.jpg',
+              'video': 'assets/videos/duck_showcase.mp4',
+            },
+          },
+          <String, dynamic>{
+            'id': 'calibration',
+            'label': 'Calibration',
+            'info': <String, dynamic>{
+              'title': 'Calibration',
+              'description': 'Calibration description.',
+            },
+            'media': <String, dynamic>{
+              'type': 'image',
+              'title': 'Calibration manual',
+              'image': 'assets/images/calibration.jpeg',
+            },
+            'panelMode': 'floating',
+          },
+          <String, dynamic>{
+            'id': 'grey_value',
+            'label': 'Grey Value',
+            'info': <String, dynamic>{
+              'title': 'Grey Value',
+              'description': 'Grey Value description.',
+            },
+            'media': <String, dynamic>{
+              'type': 'image',
+              'title': 'Grey Value manual',
+              'image': 'assets/images/grayscale.jpeg',
+            },
+            'panelMode': 'floating',
+          },
+          <String, dynamic>{
+            'id': 'srb_snr',
+            'label': 'SRB & SNR',
+            'info': <String, dynamic>{
+              'title': 'SRB & SNR',
+              'description': 'SRB & SNR description.',
+            },
+            'media': <String, dynamic>{
+              'type': 'image',
+              'title': 'SRB & SNR manual',
+              'image': 'assets/images/srbsnr.jpeg',
+            },
+            'panelMode': 'floating',
+          },
+        ],
+        'video': 'assets/videos/duck_showcase.mp4',
+        'output': <String, dynamic>{'type': 'fact', 'content': 'ISee! workflow.'},
+      });
+
+      expect(object.parts, hasLength(4));
+      final cal = object.parts.firstWhere((p) => p.id == 'calibration');
+      final grey = object.parts.firstWhere((p) => p.id == 'grey_value');
+      final srb = object.parts.firstWhere((p) => p.id == 'srb_snr');
+      final overview = object.parts.firstWhere((p) => p.id == 'overview');
+
+      // Manual parts use floating mode; everything else defaults to fixed.
+      expect(cal.panelMode, 'floating');
+      expect(grey.panelMode, 'floating');
+      expect(srb.panelMode, 'floating');
+      expect(overview.panelMode, 'fixed');
+
+      // Floating parts carry image media only.
+      expect(cal.media, isNotNull);
+      expect(cal.media!.type, 'image');
+      expect(cal.media!.image, 'assets/images/calibration.jpeg');
+    });
+
+    test('parses media.images for callout parts', () {
+      final object = ARObject.fromJson(<String, dynamic>{
+        'id': 'isee_workflow',
+        'name': 'ISee! Workflow',
+        'category': 'Image Analysis',
+        'model': 'assets/models/HDCR2.glb',
+        'thumbnail': 'assets/thumbnails/HDCR_thumbnails.png',
+        'description': 'Step-by-step ISee! software procedures.',
+        'parts': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'overview',
+            'label': 'Overview',
+            'info': <String, dynamic>{
+              'title': 'ISee! Workflow',
+              'description': 'Three ISee! procedures.',
+            },
+            'media': <String, dynamic>{
+              'type': 'image',
+              'title': 'ISee! Workflow',
+              'images': <String>[
+                'assets/images/calibration.jpeg',
+                'assets/images/grayscale.jpeg',
+                'assets/images/srbsnr.jpeg',
+              ],
+            },
+            'panelMode': 'floating',
+          },
+        ],
+        'video': 'assets/videos/duck_showcase.mp4',
+        'output': <String, dynamic>{'type': 'fact', 'content': 'ISee! workflow.'},
+      });
+
+      expect(object.parts, hasLength(1));
+      final overview = object.parts.first;
+      expect(overview.panelMode, 'floating');
+      expect(overview.media, isNotNull);
+      expect(overview.media!.type, 'image');
+      expect(overview.media!.images, hasLength(3));
+      expect(overview.media!.images![0], 'assets/images/calibration.jpeg');
+      expect(overview.media!.images![1], 'assets/images/grayscale.jpeg');
+      expect(overview.media!.images![2], 'assets/images/srbsnr.jpeg');
+      // image defaults to the first item of images
+      expect(overview.media!.image, 'assets/images/calibration.jpeg');
+    });
+
+    test('parses glbAnimation show/hide clip names', () {
+      final object = ARObject.fromJson(<String, dynamic>{
+        'id': 'isee_workflow',
+        'name': 'ISee! Workflow',
+        'category': 'Image Analysis',
+        'model': 'assets/models/HDCR2.glb',
+        'thumbnail': 'assets/thumbnails/HDCR_thumbnails.png',
+        'description': 'Step-by-step ISee! software procedures.',
+        'parts': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'calibration',
+            'label': 'Calibration',
+            'info': <String, dynamic>{
+              'title': 'Calibration',
+              'description': 'Calibration description.',
+            },
+            'media': <String, dynamic>{
+              'type': 'image',
+              'title': 'Calibration manual',
+              'image': 'assets/images/calibration.jpeg',
+            },
+            'panelMode': 'floating',
+            'glbAnimation': <String, dynamic>{
+              'show': 'calibration_show',
+              'hide': 'calibration_hide',
+            },
+          },
+          <String, dynamic>{
+            'id': 'grey_value',
+            'label': 'Grey Value',
+            'info': <String, dynamic>{
+              'title': 'Grey Value',
+              'description': 'Grey Value description.',
+            },
+            'media': <String, dynamic>{
+              'type': 'image',
+              'title': 'Grey Value manual',
+              'image': 'assets/images/grayscale.jpeg',
+            },
+            'panelMode': 'floating',
+            'glbAnimation': <String, dynamic>{
+              'show': 'grayscale_show',
+              'hide': 'grayscale_hide',
+            },
+          },
+        ],
+        'video': 'assets/videos/duck_showcase.mp4',
+        'output': <String, dynamic>{'type': 'fact', 'content': 'ISee! workflow.'},
+      });
+
+      expect(object.parts, hasLength(2));
+      final cal = object.parts.firstWhere((p) => p.id == 'calibration');
+      final grey = object.parts.firstWhere((p) => p.id == 'grey_value');
+
+      expect(cal.glbAnimation, isNotNull);
+      expect(cal.glbAnimation!['show'], 'calibration_show');
+      expect(cal.glbAnimation!['hide'], 'calibration_hide');
+
+      expect(grey.glbAnimation, isNotNull);
+      expect(grey.glbAnimation!['show'], 'grayscale_show');
+      expect(grey.glbAnimation!['hide'], 'grayscale_hide');
+    });
+
     test('durr_cr35ndt no longer has officialUrl, manuals group, or moved parts', () {
       final object = ARObject.fromJson(<String, dynamic>{
         'id': 'durr_cr35ndt',

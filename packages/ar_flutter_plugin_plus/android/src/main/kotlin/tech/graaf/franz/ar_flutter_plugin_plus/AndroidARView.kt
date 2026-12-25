@@ -461,7 +461,7 @@ internal class AndroidARView(
                 animationDurations.remove(name)
             }
         } catch (e: Exception) {
-            Log.w(tag, "Animation update failed", e)
+            Log.w(TAG, "Animation update failed", e)
         }
     }
 
@@ -914,7 +914,7 @@ internal class AndroidARView(
 
         modelIoExecutor.execute {
             try {
-                val gsView = glSurfaceView ?: return
+                val gsView = glSurfaceView ?: return@execute
                 when (node.type) {
                     0 -> { // localGLTF2
                         val resourceMap = loadGltfResourcesFromAssets(assetBytes, basePath)
@@ -1062,7 +1062,7 @@ internal class AndroidARView(
                     modelRenderer.updateTransform(node.name, modelMatrix)
                 }
             } catch (e: Exception) {
-                Log.w(tag, "Failed to update transform for node ${node.name}", e)
+                Log.w(TAG, "Failed to update transform for node ${node.name}", e)
             }
         }
     }

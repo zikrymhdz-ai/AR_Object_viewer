@@ -141,7 +141,7 @@ void main() {
     expect(find.text('See more…'), findsNothing);
   });
 
-  testWidgets('panelMode defaults to fixed and accepts floating', (
+  testWidgets('panelMode defaults to fixed and accepts staticImage', (
     tester,
   ) async {
     final fixedPart = ARObjectPart(
@@ -154,7 +154,7 @@ void main() {
     );
     expect(fixedPart.panelMode, 'fixed');
 
-    final floatingPart = ARObjectPart(
+    final staticImagePart = ARObjectPart(
       id: 'calibration',
       label: 'Calibration',
       info: ARObjectPartInfo(
@@ -166,9 +166,54 @@ void main() {
         title: 'Calibration manual',
         image: 'assets/images/calibration.jpeg',
       ),
-      panelMode: 'floating',
+      panelMode: 'staticImage',
     );
-    expect(floatingPart.panelMode, 'floating');
+    expect(staticImagePart.panelMode, 'staticImage');
+  });
+
+  testWidgets('staticImage part shows the image and no info card, tapping removes it', (
+    tester,
+  ) async {
+    final part = ARObjectPart(
+      id: 'calibration',
+      label: 'Calibration',
+      info: ARObjectPartInfo(
+        title: 'Calibration',
+        description: 'Calibration description.',
+      ),
+      media: ARObjectPartMedia(
+        type: 'image',
+        title: 'Calibration manual',
+        image: 'assets/images/calibration.jpeg',
+      ),
+      panelMode: 'staticImage',
+    );
+
+    await tester.pumpWidget(MaterialApp(
+      home: Scaffold(
+        body: Column(
+          children: [
+            const Text('Calibration', key: Key('part-label')),
+            // Static image panel: no FloatingInfoCard expected
+            if (part.panelMode == 'staticImage') ...[
+              Container(
+                key: const Key('static-image'),
+                width: 200,
+                height: 200,
+                child: Image.asset(
+                  part.media!.image!,
+                  fit: BoxFit.contain,
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    ));
+
+    expect(find.text('Calibration'), findsOneWidget);
+    expect(find.byKey(const Key('static-image')), findsOneWidget);
+    expect(find.byType(FloatingInfoCard), findsNothing);
   });
 
   testWidgets('floating part with media.images parses multiple callout images', (

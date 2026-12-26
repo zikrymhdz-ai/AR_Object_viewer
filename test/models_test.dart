@@ -531,7 +531,7 @@ void main() {
       expect(cal.media!.image, 'assets/images/calibration.jpeg');
     });
 
-    test('parses panelMode fixed by default and floating for manual parts', () {
+    test('parses panelMode fixed by default and staticImage for manual parts', () {
       final object = ARObject.fromJson(<String, dynamic>{
         'id': 'isee_workflow',
         'name': 'ISee! Workflow',
@@ -566,7 +566,7 @@ void main() {
               'title': 'Calibration manual',
               'image': 'assets/images/calibration.jpeg',
             },
-            'panelMode': 'floating',
+            'panelMode': 'staticImage',
           },
           <String, dynamic>{
             'id': 'grey_value',
@@ -580,7 +580,7 @@ void main() {
               'title': 'Grey Value manual',
               'image': 'assets/images/grayscale.jpeg',
             },
-            'panelMode': 'floating',
+            'panelMode': 'staticImage',
           },
           <String, dynamic>{
             'id': 'srb_snr',
@@ -594,7 +594,7 @@ void main() {
               'title': 'SRB & SNR manual',
               'image': 'assets/images/srbsnr.jpeg',
             },
-            'panelMode': 'floating',
+            'panelMode': 'staticImage',
           },
         ],
         'video': 'assets/videos/duck_showcase.mp4',
@@ -607,19 +607,54 @@ void main() {
       final srb = object.parts.firstWhere((p) => p.id == 'srb_snr');
       final overview = object.parts.firstWhere((p) => p.id == 'overview');
 
-      // Manual parts use floating mode; everything else defaults to fixed.
-      expect(cal.panelMode, 'floating');
-      expect(grey.panelMode, 'floating');
-      expect(srb.panelMode, 'floating');
+      // Manual parts use staticImage mode; everything else defaults to fixed.
+      expect(cal.panelMode, 'staticImage');
+      expect(grey.panelMode, 'staticImage');
+      expect(srb.panelMode, 'staticImage');
       expect(overview.panelMode, 'fixed');
 
-      // Floating parts carry image media only.
+      // StaticImage parts carry image media only.
       expect(cal.media, isNotNull);
       expect(cal.media!.type, 'image');
       expect(cal.media!.image, 'assets/images/calibration.jpeg');
     });
 
-    test('parses media.images for callout parts', () {
+    test('rejects invalid panelMode values', () {
+      final json = <String, dynamic>{
+        'id': 'test',
+        'name': 'Test',
+        'category': 'Cat',
+        'model': 'assets/models/test.glb',
+        'thumbnail': 'assets/thumbnails/test.jpg',
+        'description': 'Test description.',
+        'parts': <Map<String, dynamic>>[
+          <String, dynamic>{
+            'id': 'p1',
+            'label': 'Part 1',
+            'info': <String, dynamic>{
+              'title': 'Part 1',
+              'description': 'Desc.',
+            },
+            'panelMode': 'invalid',
+          },
+        ],
+        'video': 'assets/videos/test.mp4',
+        'output': <String, dynamic>{'type': 'fact', 'content': 'Test.'},
+      };
+
+      expect(
+        () => ARObject.fromJson(json),
+        throwsA(
+          isA<FormatException>().having(
+            (error) => error.message,
+            'message',
+            contains('panelMode'),
+          ),
+        ),
+      );
+    });
+
+    test('parses media.images for staticImage parts', () {
       final object = ARObject.fromJson(<String, dynamic>{
         'id': 'isee_workflow',
         'name': 'ISee! Workflow',
@@ -644,7 +679,7 @@ void main() {
                 'assets/images/srbsnr.jpeg',
               ],
             },
-            'panelMode': 'floating',
+            'panelMode': 'staticImage',
           },
         ],
         'video': 'assets/videos/duck_showcase.mp4',
@@ -653,7 +688,7 @@ void main() {
 
       expect(object.parts, hasLength(1));
       final overview = object.parts.first;
-      expect(overview.panelMode, 'floating');
+      expect(overview.panelMode, 'staticImage');
       expect(overview.media, isNotNull);
       expect(overview.media!.type, 'image');
       expect(overview.media!.images, hasLength(3));
@@ -685,7 +720,7 @@ void main() {
               'title': 'Calibration manual',
               'image': 'assets/images/calibration.jpeg',
             },
-            'panelMode': 'floating',
+            'panelMode': 'staticImage',
             'glbAnimation': <String, dynamic>{
               'show': 'calibration_show',
               'hide': 'calibration_hide',
@@ -703,7 +738,7 @@ void main() {
               'title': 'Grey Value manual',
               'image': 'assets/images/grayscale.jpeg',
             },
-            'panelMode': 'floating',
+            'panelMode': 'staticImage',
             'glbAnimation': <String, dynamic>{
               'show': 'grayscale_show',
               'hide': 'grayscale_hide',

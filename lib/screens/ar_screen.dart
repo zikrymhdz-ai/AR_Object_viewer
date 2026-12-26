@@ -171,6 +171,20 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
   /// card is shown as a fallback.
   ARObjectPart? _glbFallbackPart;
 
+  /// Whether glTF animation playback is supported on this platform.
+  /// iOS supports it via the plugin's SCNAnimationPlayer; Android does not
+  /// expose a working animation API in this build, so animation is skipped.
+  bool get glbAnimationSupported => Platform.isIOS;
+
+  /// Part whose static image is currently showing on the phone screen
+  /// (panelMode == "staticImage"). Null when no static image is shown.
+  ARObjectPart? _staticImagePart;
+
+  /// Part whose static image is currently playing its exit fade-out.
+  /// Kept mounted briefly so the image can fade out before being removed.
+  ARObjectPart? _exitingStaticImagePart;
+  ARObjectPartMedia? _exitingStaticMedia;
+
   /// Controller for the part video dialog, if one is open.
   VideoPlayerController? _videoController;
 
@@ -706,9 +720,9 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
   // ---- Part selection --------------------------------------------------------
 
   /// Selects or deselects a part. When [part] is `null` (or the same part is
-  /// tapped again), the floating info panels are hidden. When switching away
-  /// from a floating part, its callout cards play an exit animation before
-  /// being removed.
+  /// tapped again), any showing UI for the part is hidden. For staticImage
+  /// parts the manual image overlay is toggled; for glTF-animated parts the
+  /// "hide" clip is played on iOS only (Android skips animation entirely).
   void _selectPart(ARObjectPart? part) {
     if (!mounted) {
       return;
@@ -716,30 +730,44 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     if (_selectedPart?.id == part?.id) {
       // Toggling off the same part.
       if (_selectedPart != null) {
-        if (_selectedPart!.glbAnimation != null) {
+        if (_selectedPart!.glbAnimation != null && glbAnimationSupported) {
           _playGlbHide(_selectedPart!);
         } else if (_selectedPart!.panelMode == 'floating') {
           _exitingPart = _selectedPart;
           _exitingMedia = _selectedPart!.media;
+        } else if (_selectedPart!.panelMode == 'staticImage') {
+          _exitingStaticImagePart = _selectedPart;
+          _exitingStaticMedia = _selectedPart!.media;
         }
       }
-      setState(() => _selectedPart = null);
+      setState(() {
+        _selectedPart = null;
+        _staticImagePart = null;
+      });
       return;
     }
     final current = _selectedPart;
-    // Hide the previously animating part's glTF animation, if any.
-    if (current != null && current.glbAnimation != null) {
+    // Hide the previously animating part's glTF animation, if any (iOS only).
+    if (current != null && current.glbAnimation != null && glbAnimationSupported) {
       _playGlbHide(current);
     } else if (current != null && current.panelMode == 'floating') {
       _exitingPart = current;
       _exitingMedia = current.media;
+    } else if (current != null && current.panelMode == 'staticImage') {
+      _exitingStaticImagePart = current;
+      _exitingStaticMedia = current.media;
     }
     setState(() {
       _selectedPart = part;
+      _staticImagePart =
+          (part != null && part.panelMode == 'staticImage') ? part : null;
     });
-    // If the newly selected part has glTF animation, play its "show" clip
-    // and suppress the Flutter floating cards.
-    if (part != null && part.glbAnimation != null) {
+    // If the newly selected part has glTF animation and the platform supports
+    // it, play its "show" clip. On Android animation APIs are not called;
+    // the planes stay visible as authored in the glb.
+    if (part != null &&
+        part.glbAnimation != null &&
+        glbAnimationSupported) {
       _playGlbShow(part);
     }
   }
@@ -756,8 +784,19 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     });
   }
 
-  /// Plays the "show" clip of a glTF-animated part on the placed model.
+  /// Called by a static image panel when its exit fade-out finishes.
+  void _onStaticImageExitComplete() {
+    if (!mounted) {
+      return;
+    }
+    setState(() {
+      _exitingStaticImagePart = null;
+      _exitingStaticMedia = null;
+    });
+  }
   /// Returns true if the clip was successfully started.
+  /// On failure only logs in debug mode — there is no Flutter floating image
+  /// fallback anymore.
   Future<bool> _playGlbShow(ARObjectPart part) async {
     final animName = part.glbAnimation!['show'];
     if (animName == null || animName.isEmpty) {
@@ -777,16 +816,19 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
         _glbFallbackPart = null;
       });
     } else if (mounted) {
-      // Fall back to showing the Flutter floating image card.
+      if (kDebugMode) {
+        debugPrint('AR animation: "show" clip "$animName" failed for part "${part.id}" — no fallback');
+      }
       setState(() {
         _animatingPart = null;
-        _glbFallbackPart = part;
+        _glbFallbackPart = null;
       });
     }
     return success;
   }
 
   /// Plays the "hide" clip of a glTF-animated part on the placed model.
+  /// Only called on platforms that support animation (iOS).
   Future<void> _playGlbHide(ARObjectPart part) async {
     final animName = part.glbAnimation!['hide'];
     if (animName == null || animName.isEmpty) {
@@ -804,15 +846,28 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     }
   }
 
-  /// Hides all glTF-animated parts (plays every "hide" clip). Used on
-  /// placement, reset, back, and screen leave.
+  /// Hides all glTF-animated parts (seeks every "hide" clip to its end so the
+  /// planes start hidden). Used on placement, reset, back, and screen leave.
+  /// Only called on iOS.
   Future<void> _hideAllGlbAnimations() async {
+    if (!glbAnimationSupported) {
+      return;
+    }
     if (_node == null || _objectManager == null) {
       return;
     }
     for (final part in widget.object.parts) {
       if (part.glbAnimation != null) {
-        await _playGlbHide(part);
+        final hideName = part.glbAnimation!['hide'];
+        if (hideName != null && hideName.isNotEmpty) {
+          // Seek the hide clip to its end so planes start hidden.
+          final duration =
+              await _objectManager!.getAnimationDuration(_node!.name, hideName);
+          if (duration != null && mounted) {
+            await _objectManager!
+                .setAnimationTime(_node!.name, duration);
+          }
+        }
       }
     }
     if (mounted) {
@@ -1387,6 +1442,8 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
       _placing = false;
       _tapNotice = null;
       _scaleIndex = _defaultScaleIndex;
+      _exitingStaticImagePart = null;
+      _exitingStaticMedia = null;
     });
 
     if (node != null) {
@@ -1634,6 +1691,10 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
           onExitComplete: _onCalloutExitComplete,
           onImageTap: (index) => _openCalloutViewer(context, index, _calloutImages(media)),
         );
+      case 'staticImage':
+        // Static image is rendered by _buildStaticImagePanel in the live
+        // stage overlay, not as a floating panel.
+        return const SizedBox.shrink();
       case 'fixed':
       default:
         return _buildFixedPanelStack(context, part, media);
@@ -1792,7 +1853,120 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     );
   }
 
-  /// Hidden debug overlay: adjust the projection FOV live to tune alignment
+  /// Shows the selected part's manual image directly on the phone screen
+  /// (panelMode == "staticImage"), not anchored in AR.
+  ///
+  /// Centered horizontally, width = screen width minus 16 px, height up to
+  /// about 60% of the screen height, BoxFit.contain, small rounded corners,
+  /// a subtle shadow only (no border). Placed in the free space between the
+  /// bottom of the part selector and the top of the bottom bar, vertically
+  /// centered, never overlapping them.
+  ///
+  /// When [isExiting] is true the panel fades + scales out before being
+  /// removed via [onExitComplete].
+  Widget _buildStaticImagePanel(BuildContext context,
+      {ARObjectPart? part,
+      ARObjectPartMedia? media,
+      bool isExiting = false,
+      VoidCallback? onExitComplete}) {
+    final p = part ?? _staticImagePart;
+    final m = media ?? p?.media ?? _exitingStaticMedia;
+    if (m == null) return const SizedBox.shrink();
+    final images = _calloutImages(m);
+    if (images.isEmpty) return const SizedBox.shrink();
+
+    final size = MediaQuery.sizeOf(context);
+    final topBarHeight = 60.0;
+    final partSelectorHeight = 140.0; // group pills + part buttons row
+    const bottomReserve = 140.0; // zoom control + bottom tool buttons
+    final cardsTop = topBarHeight + partSelectorHeight + 16.0;
+    final availableHeight =
+        (size.height - cardsTop - bottomReserve).clamp(200.0, size.height);
+    final cardWidth = (size.width - 16.0).clamp(1.0, size.width);
+    final cardHeight = (availableHeight * 0.60).clamp(1.0, availableHeight);
+    // Vertically center the panel in the free space between the selector
+    // and the bottom bar.
+    final cardTop = cardsTop + (availableHeight - cardHeight) / 2.0;
+
+    final visible = !isExiting;
+    final index = _staticImagePageIndex;
+
+    // When exiting, clear the exiting part after the fade-out animation.
+    if (isExiting && onExitComplete != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Future.delayed(const Duration(milliseconds: 220), () {
+          if (mounted) {
+            onExitComplete();
+          }
+        });
+      });
+    }
+
+    return Positioned(
+      left: 8.0,
+      top: cardTop.clamp(cardsTop, size.height - bottomReserve - cardHeight - 16.0),
+      width: cardWidth,
+      height: cardHeight,
+      child: IgnorePointer(
+        ignoring: !visible,
+        child: AnimatedOpacity(
+          duration: const Duration(milliseconds: 220),
+          curve: Curves.easeOutCubic,
+          opacity: visible ? 1.0 : 0.0,
+          child: AnimatedScale(
+            duration: const Duration(milliseconds: 220),
+            curve: Curves.easeOutCubic,
+            scale: visible ? 1.0 : 0.82,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                // ---- Header row with optional close icon ----
+                if (showCloseIcon)
+                  Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      InkWell(
+                        onTap: () => _selectPart(null),
+                        child: const Padding(
+                          padding: EdgeInsets.all(8),
+                          child: Icon(
+                            Icons.close_rounded,
+                            color: AppColors.text,
+                            size: 20,
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                // ---- Image(s) ----
+                Expanded(
+                  child: images.length == 1
+                      ? Center(
+                          child: Image.asset(
+                            images[0],
+                            fit: BoxFit.contain,
+                            errorBuilder: (_, _, _) => const _NeutralImageTile(),
+                          ),
+                        )
+                      : _StaticImagePageView(
+                          images: images,
+                          initialIndex: index,
+                        ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+
+  /// Index of the current page in the multi-image static viewer.
+  int _staticImagePageIndex = 0;
+
+  /// Whether the static image panel shows a close icon at its top-right.
+  /// Default true; controlled by this one named constant.
+  static const bool showCloseIcon = true;
   /// on a real phone. Shown when `_debugFovOverlay` is true.
   Widget _buildDebugFovOverlay(BuildContext context) {
     return Positioned(
@@ -2022,15 +2196,25 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
     final distance = result?.distance;
     final nativeResult = _nativeProjectionResult;
 
-    /// The mode to show in the debug indicator: "fixed" when the selected
-    /// part uses static screen-fixed cards, otherwise the active projection
-    /// mode ("native" or "approx") for anchored floating panels.
+    /// The mode to show in the debug indicator: "glb" when the selected part
+    /// uses glTF animation (iOS only), "static" when it shows a static image,
+    /// "floating" when it uses AR-anchored callout cards, otherwise "fixed"
+    /// or the active projection mode ("native"/"approx").
     String debugPanelMode() {
       final part = _selectedPart;
-      if (part == null || part.panelMode != 'floating') {
-        return 'fixed';
+      if (part == null) {
+        return 'none';
       }
-      return _projectionMode;
+      if (part.panelMode == 'staticImage') {
+        return 'static';
+      }
+      if (part.glbAnimation != null) {
+        return 'glb';
+      }
+      if (part.panelMode == 'floating') {
+        return _projectionMode;
+      }
+      return 'fixed';
     }
 
     return Positioned(
@@ -2298,6 +2482,8 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
         Positioned.fill(child: _buildLiveOverlay(context)),
         if (_selectedPart != null && _node != null)
           _buildFloatingPanels(context),
+        if (_staticImagePart != null && _node != null)
+          _buildStaticImagePanel(context),
         if (_exitingPart != null && _node != null)
           _CalloutPanels(
             part: _exitingPart!,
@@ -2309,6 +2495,12 @@ class _ArScreenState extends State<ArScreen> with WidgetsBindingObserver, Ticker
             onExitComplete: _onCalloutExitComplete,
             onImageTap: (index) {},
           ),
+        if (_exitingStaticImagePart != null && _node != null)
+          _buildStaticImagePanel(context,
+              part: _exitingStaticImagePart!,
+              media: _exitingStaticMedia!,
+              isExiting: true,
+              onExitComplete: _onStaticImageExitComplete),
         if (_selectedPart != null && _node != null)
           _buildAnchorIndicator(context),
         if (_debugFovOverlay) _buildDebugFovOverlay(context),
@@ -4089,6 +4281,108 @@ class _CalloutViewerDialog extends StatelessWidget {
           ),
         ],
       ),
+    );
+  }
+}
+
+/// Neutral placeholder tile shown when a static image asset is missing.
+/// No text, no error message — just an image icon.
+class _NeutralImageTile extends StatelessWidget {
+  const _NeutralImageTile();
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      color: AppColors.surfaceHighest,
+      child: const Center(
+        child: Icon(
+          Icons.image_rounded,
+          color: AppColors.textFaint,
+          size: 48,
+        ),
+      ),
+    );
+  }
+}
+
+/// Swipeable page view with small dot indicators for multiple manual images.
+class _StaticImagePageView extends StatefulWidget {
+  const _StaticImagePageView({
+    required this.images,
+    required this.initialIndex,
+  });
+
+  final List<String> images;
+  final int initialIndex;
+
+  @override
+  State<_StaticImagePageView> createState() => _StaticImagePageViewState();
+}
+
+class _StaticImagePageViewState extends State<_StaticImagePageView> {
+  late PageController _controller;
+
+  @override
+  void initState() {
+    super.initState();
+    _controller = PageController(
+        initialPage: widget.initialIndex.clamp(0, widget.images.length - 1));
+  }
+
+  void _openViewer(BuildContext context, int index) {
+    showDialog<void>(
+      context: context,
+      barrierColor: Colors.black.withValues(alpha: 0.90),
+      builder: (_) => _CalloutViewerDialog(
+        images: widget.images,
+        initialIndex: index,
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      children: [
+        PageView.builder(
+          controller: _controller,
+          itemCount: widget.images.length,
+          onPageChanged: (index) {
+            // Parent tracks active page externally.
+          },
+          itemBuilder: (_, i) => GestureDetector(
+            onTap: () => _openViewer(context, i),
+            child: Center(
+              child: Image.asset(
+                widget.images[i],
+                fit: BoxFit.contain,
+                errorBuilder: (_, _, _) => const _NeutralImageTile(),
+              ),
+            ),
+          ),
+        ),
+        // Dot indicators at bottom center.
+        Positioned(
+          bottom: 8,
+          left: 0,
+          right: 0,
+          child: Row(
+            mainAxisAlignment: MainAxisAlignment.center,
+            children: List.generate(widget.images.length, (i) {
+              final active = i == widget.initialIndex;
+              return Container(
+                margin: const EdgeInsets.symmetric(horizontal: 3),
+                width: active ? 8 : 6,
+                height: 6,
+                decoration: BoxDecoration(
+                  color: active ? AppColors.mint : Colors.white.withValues(alpha: 0.35),
+                  borderRadius: BorderRadius.circular(3),
+                ),
+              );
+            }),
+          ),
+        ),
+      ],
     );
   }
 }

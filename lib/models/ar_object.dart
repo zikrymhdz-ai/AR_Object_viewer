@@ -244,9 +244,10 @@ class ARObjectPart {
   /// Falls back to a truncated [info.title] when absent.
   final String? shortLabel;
 
-  /// Panel mode: `"fixed"` (static stacked cards on the phone screen) or
-  /// `"floating"` (image-only card anchored beside the model in AR).
-  /// Defaults to `"fixed"` for backward compatibility.
+  /// Panel mode: `"fixed"` (static stacked cards on the phone screen),
+  /// `"floating"` (image-only callout card anchored beside the model in AR),
+  /// or `"staticImage"` (manual image shown directly on the phone screen,
+  /// not anchored in AR). Defaults to `"fixed"` for backward compatibility.
   final String panelMode;
 
   /// Optional glTF animation clip names keyed by "show"/"hide".
@@ -591,9 +592,9 @@ double? _optionalDouble(Map<String, dynamic> json, String key) {
 
 String _parsePanelMode(Map<String, dynamic> json) {
   final raw = _optionalString(json, 'panelMode') ?? 'fixed';
-  if (raw != 'fixed' && raw != 'floating') {
+  if (raw != 'fixed' && raw != 'floating' && raw != 'staticImage') {
     throw const FormatException(
-      'Field "parts[].panelMode" must be "fixed" or "floating".',
+      'Field "parts[].panelMode" must be "fixed", "floating" or "staticImage".',
     );
   }
   return raw;
